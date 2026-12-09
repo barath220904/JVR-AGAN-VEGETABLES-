@@ -1,0 +1,43 @@
+import 'money.dart';
+
+/// Reusable form validators. Each returns an error message or `null` when valid.
+abstract final class Validators {
+  static String? required(String? v, [String message = 'This field is required']) =>
+      (v == null || v.trim().isEmpty) ? message : null;
+
+  static String? phone(String? v) {
+    final digits = (v ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return 'Please enter the mobile number';
+    if (digits.length != 10) return 'Enter a 10 digit mobile number';
+    return null;
+  }
+
+  static String? optionalPhone(String? v) =>
+      (v == null || v.trim().isEmpty) ? null : phone(v);
+
+  static String? password(String? v) {
+    if (v == null || v.isEmpty) return 'Please enter the password';
+    if (v.length < 6) return 'Password must be at least 6 characters';
+    return null;
+  }
+
+  static String? gstin(String? v) {
+    if (v == null || v.trim().isEmpty) return null;
+    return RegExp(r'^[0-9A-Z]{15}$').hasMatch(v.trim().toUpperCase()) ? null : 'GSTIN must be 15 characters';
+  }
+
+  /// Amount must be > 0 and, when [max] is given, not more than it.
+  static String? Function(String?) amount({int? max, String maxMessage = 'Amount is more than the balance due'}) {
+    return (v) {
+      final n = Money.parse(v ?? '');
+      if (n <= 0) return 'Please enter the amount';
+      if (max != null && n > max) return maxMessage;
+      return null;
+    };
+  }
+
+  static String? positiveNumber(String? v, [String message = 'Enter a number above 0']) {
+    final n = num.tryParse((v ?? '').trim());
+    return (n == null || n <= 0) ? message : null;
+  }
+}
