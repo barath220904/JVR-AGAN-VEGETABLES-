@@ -27,6 +27,9 @@ class MockAuthRepository implements AuthRepository {
   @override
   bool isOwnerPhone(String phone) => _digits(phone) == MockDatabase.ownerPhone;
 
+  @override
+  Future<void> logout() async {}
+
   String _passwordOf(String digits) => db.passwords[digits] ?? MockDatabase.defaultPassword;
 
   AppUser _owner() => AppUser(name: db.profile.ownerName, phone: _display(MockDatabase.ownerPhone), role: UserRole.owner);

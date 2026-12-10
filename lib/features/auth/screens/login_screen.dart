@@ -20,8 +20,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
-  final _phone = TextEditingController(text: '98765 43210');
-  final _password = TextEditingController(text: 'mandi1234');
+  final _phone = TextEditingController();
+  final _password = TextEditingController();
 
   @override
   void dispose() {
@@ -100,7 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
             dev.toggleOffline();
             AppToast.show(context, dev.simulateOffline ? 'Developer: network errors ON' : 'Developer: network errors OFF');
           },
-          child: const Text('Version 1.0 · Data is backed up daily',
+          child: const Text('Version 1.0',
               textAlign: TextAlign.center, style: AppText.caption),
         ),
       ],

@@ -1,5 +1,5 @@
 name: jvr_mandi_app
-description: "JVR Agan Vegetables - Commission Mandi Management System (Version 1 frontend, mock data)."
+description: "JVR Agan Vegetables - Commission Mandi Management System with FastAPI backend."
 publish_to: 'none'
 version: 0.1.0+1
 

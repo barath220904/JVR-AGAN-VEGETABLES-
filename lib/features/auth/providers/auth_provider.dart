@@ -60,9 +60,15 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  void logout() {
-    _user = null;
-    _error = null;
-    notifyListeners();
+  Future<void> logout() async {
+    try {
+      await _repo.logout();
+    } catch (_) {
+      // Clear the local session even when the server cannot be reached.
+    } finally {
+      _user = null;
+      _error = null;
+      notifyListeners();
+    }
   }
 }

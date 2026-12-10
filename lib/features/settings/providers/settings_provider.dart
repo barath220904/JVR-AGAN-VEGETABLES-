@@ -36,6 +36,9 @@ class SettingsProvider extends RepoNotifier {
       await _repo.runBackup();
       _justBackedUp = true;
       await refresh();
+    } catch (_) {
+      await refresh();
+      rethrow;
     } finally {
       _backingUp = false;
       notifyChanged();

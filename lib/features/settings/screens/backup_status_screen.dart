@@ -1,9 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+﻿import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/data/app_exception.dart';
 import '../../../core/router/routes.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../core/widgets/widgets.dart';
@@ -26,8 +25,21 @@ class BackupStatusScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<SettingsProvider>();
-    final last = s.backups.isEmpty ? null : s.backups.first;
+    final latest = s.backups.isEmpty ? null : s.backups.first;
+    final successful = s.backups.where((b) => b.outcome == BackupOutcome.success).firstOrNull;
     final fresh = s.justBackedUp;
+    final headline = fresh
+        ? 'Backed up just now'
+        : successful != null
+            ? 'Backup available'
+            : 'No successful backup';
+    final detail = fresh
+        ? 'Everything was saved by the server'
+        : successful != null
+            ? 'Last successful backup ${AppDates.dayTime(successful.at).toLowerCase()}'
+            : latest == null
+                ? 'Run a backup to save current data'
+                : 'Latest backup failed Â· ${AppDates.dayTime(latest.at).toLowerCase()}';
 
     return AppScaffold(
       appBar: const WhiteAppBar(title: 'Backup status', backFallback: Routes.more),
@@ -67,25 +79,20 @@ class BackupStatusScreen extends StatelessWidget {
                   height: 48,
                   decoration: const BoxDecoration(color: Color(0x2EFFFFFF), shape: BoxShape.circle),
                   alignment: Alignment.center,
-                  child: const AppIcon(AppIcons.check, size: 26, color: Colors.white),
+                  child: AppIcon(successful != null ? AppIcons.check : AppIcons.alert, size: 26, color: Colors.white),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(fresh ? 'Backed up just now' : 'All data is safe', style: AppText.barTitle.copyWith(color: Colors.white)),
+                    Text(headline, style: AppText.barTitle.copyWith(color: Colors.white)),
                     Text(
-                      fresh ? 'Everything is saved to the cloud' : (last == null ? 'No backup yet' : 'Last backup ${AppDates.dayTime(last.at).toLowerCase().replaceFirst('today', 'today')}'),
+                      detail,
                       style: const TextStyle(fontSize: 13, color: Color(0xE6FFFFFF)),
                     ),
                   ]),
                 ),
               ]),
             ),
-          const ListCard(children: [
-            _InfoRow('Automatic backup', 'Every night, 2:00 AM'),
-            _InfoRow('Data saved', '48 MB · 2,140 records'),
-            _InfoRow('Stored in', 'Secure cloud'),
-          ]),
           const SectionHeader('Recent backups'),
           ListCard(children: [
             for (final b in s.backups.take(5))
@@ -104,26 +111,6 @@ class BackupStatusScreen extends StatelessWidget {
           AppButton(label: s.isBackingUp ? 'Backing up...' : 'Back up now', icon: AppIcons.download, onPressed: s.isBackingUp ? null : () => _run(context)),
         ],
       ],
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 64),
-      child: Row(
-        children: [
-          Expanded(child: Text(label, style: const TextStyle(color: AppColors.muted))),
-          const SizedBox(width: 8),
-          Flexible(child: Text(value, textAlign: TextAlign.right, style: AppText.bodyBold)),
-        ],
-      ),
     );
   }
 }

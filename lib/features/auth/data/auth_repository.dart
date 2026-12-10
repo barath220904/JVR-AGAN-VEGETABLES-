@@ -9,5 +9,7 @@ abstract class AuthRepository {
   /// (and may set the warehouse name); every other number starts as a worker.
   Future<AppUser> register({required String name, required String phone, required String password, String? warehouse});
 
+  Future<void> logout();
+
   bool isOwnerPhone(String phone);
 }

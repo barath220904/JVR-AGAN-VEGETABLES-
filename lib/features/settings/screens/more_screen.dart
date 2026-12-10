@@ -20,7 +20,7 @@ Future<void> confirmLogout(BuildContext context) async {
     destructive: true,
   );
   // The router redirects to the login screen.
-  if (ok) auth.logout();
+  if (ok) await auth.logout();
 }
 
 /// Name, business and role of the signed-in user.
