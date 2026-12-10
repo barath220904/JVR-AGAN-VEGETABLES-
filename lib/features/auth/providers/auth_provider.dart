@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/data/app_exception.dart';
+import '../../settings/models/settings_models.dart';
 import '../data/auth_repository.dart';
 import '../models/app_user.dart';
 
@@ -12,6 +13,7 @@ class AuthProvider extends ChangeNotifier {
   AppUser? _user;
   bool _busy = false;
   String? _error;
+  AppLanguage _language = AppLanguage.english;
 
   AppUser? get user => _user;
   bool get isLoggedIn => _user != null;
@@ -19,12 +21,28 @@ class AuthProvider extends ChangeNotifier {
   bool get isBusy => _busy;
   String? get error => _error;
 
-  Future<bool> login({required String phone, required String password, required UserRole role}) async {
+  /// Choice made on the Profile screen. The app text is not translated yet.
+  AppLanguage get language => _language;
+
+  void setLanguage(AppLanguage value) {
+    _language = value;
+    notifyListeners();
+  }
+
+  bool isOwnerPhone(String phone) => _repo.isOwnerPhone(phone);
+
+  Future<bool> login({required String phone, required String password}) =>
+      _signIn(() => _repo.login(phone: phone, password: password));
+
+  Future<bool> register({required String name, required String phone, required String password, String? warehouse}) =>
+      _signIn(() => _repo.register(name: name, phone: phone, password: password, warehouse: warehouse));
+
+  Future<bool> _signIn(Future<AppUser> Function() action) async {
     _busy = true;
     _error = null;
     notifyListeners();
     try {
-      _user = await _repo.login(phone: phone, password: password, role: role);
+      _user = await action();
       return true;
     } on AppException catch (e) {
       _error = e.message;

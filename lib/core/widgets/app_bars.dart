@@ -16,51 +16,6 @@ void goBack(BuildContext context, {String fallback = '/home'}) {
   }
 }
 
-/// App bar for the role dashboards: forest green, greeting + subtitle + actions.
-class GreenAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const GreenAppBar({super.key, required this.title, this.subtitle, this.actions = const []});
-
-  final String title;
-  final String? subtitle;
-  final List<Widget> actions;
-
-  @override
-  Size get preferredSize => const Size.fromHeight(66);
-
-  @override
-  Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Container(
-        color: AppColors.forest,
-        child: SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 11, 12, 11),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.barTitle.copyWith(color: Colors.white)),
-                      if (subtitle != null)
-                        Text(subtitle!,
-                            style: const TextStyle(fontSize: 12, color: Color(0xD9FFFFFF), fontWeight: FontWeight.w500)),
-                    ],
-                  ),
-                ),
-                for (final a in actions) ...[const SizedBox(width: 8), a],
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// White app bar (`.bar.w`): optional back button, title, trailing actions.
 class WhiteAppBar extends StatelessWidget implements PreferredSizeWidget {
   const WhiteAppBar({

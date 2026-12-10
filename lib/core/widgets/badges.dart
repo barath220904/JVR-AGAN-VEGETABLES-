@@ -48,35 +48,3 @@ class StatusBadge extends StatelessWidget {
     );
   }
 }
-
-/// Money-type tags (Sale, Collection, Receivable, Payable, Supplier payment, Expense).
-enum MoneyTagKind {
-  sale(AppColors.blue50, AppColors.blueText),
-  collection(AppColors.doneBg, AppColors.doneText),
-  receivable(AppColors.amber50, AppColors.amberText),
-  payable(AppColors.purple50, AppColors.purpleText),
-  expense(AppColors.red50, AppColors.redText),
-  supplierPayment(AppColors.teal50, AppColors.tealText);
-
-  const MoneyTagKind(this.bg, this.fg);
-  final Color bg;
-  final Color fg;
-}
-
-class MoneyTag extends StatelessWidget {
-  const MoneyTag(this.label, this.kind, {super.key});
-
-  final String label;
-  final MoneyTagKind kind;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 22,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: kind.bg, borderRadius: BorderRadius.circular(6)),
-      child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: kind.fg)),
-    );
-  }
-}

@@ -2,48 +2,65 @@ import '../../../core/state/repo_notifier.dart';
 import '../data/order_repository.dart';
 import '../models/order.dart';
 
+/// A single task: one item together with the order it belongs to.
+typedef Task = ({Order order, OrderItem item});
+
 class OrdersProvider extends RepoNotifier {
   OrdersProvider(this._repo) : super(_repo.changes);
   final OrderRepository _repo;
 
-  List<Order> _orders = const [];
-
-  /// Pending first (earliest delivery first), then in progress, completed, cancelled.
-  List<Order> get orders => _orders;
+  List<Order> orders = const [];
+  List<Store> stores = const [];
+  List<DayTotal> dayTotals = const [];
+  List<WorkerTotal> workerTotals = const [];
 
   @override
   Future<void> fetch() async {
-    final list = [...await _repo.fetchOrders()];
-    int rank(OrderStatus s) => s.index;
-    list.sort((a, b) {
-      final r = rank(a.status).compareTo(rank(b.status));
-      if (r != 0) return r;
-      return a.status == OrderStatus.completed || a.status == OrderStatus.cancelled
-          ? b.deliveryAt.compareTo(a.deliveryAt)
-          : a.deliveryAt.compareTo(b.deliveryAt);
-    });
-    _orders = list;
+    final r = await Future.wait<Object>([
+      _repo.fetchOrders(),
+      _repo.fetchStores(),
+      _repo.fetchDayTotals(),
+      _repo.fetchWorkerTotals(),
+    ]);
+    orders = r[0] as List<Order>;
+    stores = r[1] as List<Store>;
+    dayTotals = r[2] as List<DayTotal>;
+    workerTotals = r[3] as List<WorkerTotal>;
   }
 
-  Order? byId(String id) {
-    for (final o in _orders) {
-      if (o.id == id) return o;
-    }
-    return null;
-  }
+  Order? byId(String id) => orders.where((o) => o.id == id).firstOrNull;
+  Store? storeByName(String name) => stores.where((s) => s.name == name).firstOrNull;
+  Store? storeById(String id) => stores.where((s) => s.id == id).firstOrNull;
 
-  Iterable<Order> forCustomer(String customerId) => _orders.where((o) => o.customerId == customerId);
+  List<Order> get today => orders.where((o) => o.daysAhead == 0).toList();
+  List<Order> get tomorrow => orders.where((o) => o.daysAhead == 1).toList();
 
-  int countFor(OrderStatus? s) => s == null ? _orders.length : _orders.where((o) => o.status == s).length;
+  /// Orders after tomorrow, soonest first.
+  List<Order> get later => orders.where((o) => o.daysAhead > 1).toList()..sort((a, b) => a.packDate.compareTo(b.packDate));
 
-  Future<Order> createOrder(NewOrderInput input) async {
-    final o = await _repo.createOrder(input);
+  Iterable<Task> get tasks => orders.expand((o) => o.items.map((i) => (order: o, item: i)));
+  List<Task> get todayTasks => tasks.where((t) => t.order.daysAhead == 0).toList();
+  List<Task> tasksOf(String? workerId) => tasks.where((t) => t.item.workerId == workerId).toList();
+  Task? taskById(String itemId) => tasks.where((t) => t.item.id == itemId).firstOrNull;
+
+  Future<Order> createOrder({required String storeName, required DateTime packDate, required List<NewItem> items}) async {
+    final order = await _repo.createOrder(storeName: storeName, packDate: packDate, items: items);
     await refresh();
-    return o;
+    return order;
   }
 
-  Future<void> setStatus(String orderId, OrderStatus status, {required String by}) async {
-    await _repo.setStatus(orderId, status, by: by);
+  Future<void> assignWorker(String itemId, String? workerId) async {
+    await _repo.assignWorker(itemId, workerId);
+    await refresh();
+  }
+
+  Future<void> markPacked(String itemId) async {
+    await _repo.markPacked(itemId);
+    await refresh();
+  }
+
+  Future<void> cancelOrder(String orderId) async {
+    await _repo.cancelOrder(orderId);
     await refresh();
   }
 }

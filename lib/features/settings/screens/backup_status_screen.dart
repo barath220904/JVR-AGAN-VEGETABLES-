@@ -120,7 +120,8 @@ class _InfoRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text(label, style: const TextStyle(color: AppColors.muted))),
-          Text(value, style: AppText.bodyBold),
+          const SizedBox(width: 8),
+          Flexible(child: Text(value, textAlign: TextAlign.right, style: AppText.bodyBold)),
         ],
       ),
     );

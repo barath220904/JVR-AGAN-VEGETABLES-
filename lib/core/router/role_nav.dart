@@ -14,52 +14,27 @@ class NavItem {
 
 /// Bottom navigation per role (see "Role-based navigation" on the design board).
 abstract final class RoleNav {
-  static List<NavItem> items(UserRole role) {
-    switch (role) {
-      case UserRole.owner:
-        return const [
-          NavItem('Home', AppIcons.home, Routes.home),
-          NavItem('Orders', AppIcons.orders, Routes.orders),
-          NavItem('Finance', AppIcons.wallet, Routes.finance),
-          NavItem('More', AppIcons.grid, Routes.more),
-        ];
-      case UserRole.manager:
-        return const [
-          NavItem('Home', AppIcons.home, Routes.home),
-          NavItem('Orders', AppIcons.orders, Routes.orders),
-          NavItem('Tasks', AppIcons.tasks, Routes.tasks),
-          NavItem('More', AppIcons.grid, Routes.more),
-        ];
-      case UserRole.worker:
-        return const [
-          NavItem('Home', AppIcons.home, Routes.home),
-          NavItem('My Tasks', AppIcons.tasks, Routes.myTasks),
-          NavItem('Notifications', AppIcons.bell, Routes.workerNotifications),
-          NavItem('Profile', AppIcons.user, Routes.profile),
-        ];
-    }
-  }
+  static const _home = NavItem('Home', AppIcons.home, Routes.home);
+  static const _orders = NavItem('Orders', AppIcons.orders, Routes.orders);
+  static const _reports = NavItem('Reports', AppIcons.activity, Routes.reports);
+  static const _more = NavItem('More', AppIcons.grid, Routes.more);
 
-  /// Which tab is highlighted for [location].
+  static List<NavItem> items(UserRole role) => switch (role) {
+        UserRole.owner => const [_home, _orders, _reports, NavItem('Finance', AppIcons.wallet, Routes.finance), _more],
+        UserRole.manager => const [_home, _orders, _reports, _more],
+        UserRole.worker => const [
+            _home,
+            NavItem('My Tasks', AppIcons.tasks, Routes.myTasks),
+            NavItem('Notifications', AppIcons.bell, Routes.workerNotifications),
+            NavItem('Profile', AppIcons.user, Routes.profile),
+          ],
+      };
+
+  /// Which tab is highlighted for [location]. Screens under More keep More lit.
   static int activeIndex(UserRole role, String location) {
-    bool under(String base) => location == base || location.startsWith('$base/');
-    switch (role) {
-      case UserRole.owner:
-        if (location == Routes.home) return 0;
-        if (under(Routes.orders)) return 1;
-        if (under(Routes.finance)) return 2;
-        return 3;
-      case UserRole.manager:
-        if (location == Routes.home) return 0;
-        if (under(Routes.orders)) return 1;
-        if (under(Routes.tasks)) return 2;
-        return 3;
-      case UserRole.worker:
-        if (location == Routes.home) return 0;
-        if (under(Routes.myTasks)) return 1;
-        if (location == Routes.workerNotifications) return 2;
-        return 3;
-    }
+    final list = items(role);
+    final at = list.indexWhere((i) => location == i.route || location.startsWith('${i.route}/'));
+    return at < 0 ? list.length - 1 : at;
   }
 }
 
@@ -116,6 +91,7 @@ class _Tab extends StatelessWidget {
           decoration: BoxDecoration(color: on ? AppColors.emerald50 : Colors.transparent, borderRadius: BorderRadius.circular(12)),
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               AppIcon(item.icon, size: 22, color: color),

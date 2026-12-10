@@ -1,44 +1,27 @@
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/data/app_exception.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text.dart';
 import '../../../core/utils/app_clock.dart';
 import '../../../core/utils/date_format.dart';
-import '../../../core/utils/money.dart';
-import '../../../core/utils/validators.dart';
 import '../../../core/widgets/widgets.dart';
-import '../../auth/providers/auth_provider.dart';
-import '../../finance/models/party.dart';
-import '../../finance/providers/finance_provider.dart';
+import '../../reports/services/report_service.dart';
+import '../../workers/providers/workforce_provider.dart';
 import '../models/order.dart';
 import '../providers/orders_provider.dart';
+import '../widgets/order_widgets.dart';
 
-const _vegetables = [
-  'Tomato (Naatu)', 'Tomato', 'Onion', 'Potato', 'Carrot', 'Beans', 'Cabbage', 'Cauliflower', 'Brinjal',
-  'Ladies finger', 'Drumstick', 'Coriander', 'Green chilli', 'Beetroot', 'Cucumber', 'Pumpkin',
-];
-const _units = ['kg', 'bag', 'crate', 'piece'];
+class _Line {
+  _Line(this.name);
+  final String name;
+  final kg = TextEditingController();
+  String? workerId;
 
-/// Editable state for one vegetable line on the form.
-class _ItemDraft {
-  _ItemDraft();
-  String vegetable = '';
-  String unit = 'kg';
-  final qty = TextEditingController();
-  final rate = TextEditingController();
-
-  double get quantity => double.tryParse(qty.text.trim()) ?? 0;
-  int get price => Money.parse(rate.text);
-  int get amount => (quantity * price).round();
-
-  void dispose() {
-    qty.dispose();
-    rate.dispose();
-  }
+  double get value => double.tryParse(kg.text.trim()) ?? 0;
 }
 
 class CreateOrderScreen extends StatefulWidget {
@@ -49,451 +32,331 @@ class CreateOrderScreen extends StatefulWidget {
 }
 
 class _CreateOrderScreenState extends State<CreateOrderScreen> {
-  final _form = GlobalKey<FormState>();
-  final _customerCtrl = TextEditingController();
-  final _phoneCtrl = TextEditingController();
-  final _locationCtrl = TextEditingController();
-  final _notesCtrl = TextEditingController();
-  final _customerFocus = FocusNode();
-  final List<_ItemDraft> _items = [_ItemDraft()];
+  static const _vegetables = ['Tomato', 'Onion', 'Potato', 'Carrot', 'Beans', 'Cabbage', 'Brinjal', 'Ladies finger'];
 
-  Customer? _customer;
-  bool _newCustomer = false;
-  bool _showSuggestions = false;
-  String? _customerError;
-  String? _itemsError;
+  final _newStore = TextEditingController();
+  final _extra = TextEditingController();
+  final _lines = <_Line>[];
+  String? _store;
+
+  /// Days from today the order has to be packed.
+  int _day = 0;
+  bool _calendarOpen = false;
   bool _saving = false;
-  late DateTime _deliveryAt = DateTime(AppClock.today().year, AppClock.today().month, AppClock.today().day, 6);
-
-  @override
-  void initState() {
-    super.initState();
-    _customerFocus.addListener(() {
-      if (_customerFocus.hasFocus) setState(() => _showSuggestions = true);
-    });
-  }
 
   @override
   void dispose() {
-    _customerCtrl.dispose();
-    _phoneCtrl.dispose();
-    _locationCtrl.dispose();
-    _notesCtrl.dispose();
-    _customerFocus.dispose();
-    for (final i in _items) {
-      i.dispose();
+    _newStore.dispose();
+    _extra.dispose();
+    for (final l in _lines) {
+      l.kg.dispose();
     }
     super.dispose();
   }
 
-  int get _total => _items.fold(0, (s, i) => s + i.amount);
+  String get _storeName => _newStore.text.trim().isNotEmpty ? _newStore.text.trim() : (_store ?? '');
 
-  void _selectCustomer(Customer c) {
+  DateTime _dateAt(int days) {
+    final t = AppClock.today();
+    return DateTime(t.year, t.month, t.day + days);
+  }
+
+  String get _reminder => switch (_day) {
+        0 => 'This order is for today.',
+        1 => 'This order is for tomorrow. It shows in your reminders now.',
+        _ => 'You will be reminded on ${AppDates.dowDayMonth(_dateAt(_day - 1))}, the day before.',
+      };
+
+  void _add(String name) {
+    if (name.isEmpty || _lines.any((l) => l.name.toLowerCase() == name.toLowerCase())) return;
     setState(() {
-      _customer = c;
-      _newCustomer = false;
-      _customerCtrl.text = c.name;
-      _phoneCtrl.text = c.phone;
-      _locationCtrl.text = c.address;
-      _customerError = null;
-      _showSuggestions = false;
+      _lines.add(_Line(name));
+      _extra.clear();
     });
-    _customerFocus.unfocus();
   }
 
-  Future<void> _pickVegetable(_ItemDraft item) async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      barrierColor: AppColors.scrim,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * .7),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
-                child: Align(alignment: Alignment.centerLeft, child: Text('Choose vegetable', style: AppText.barTitle)),
-              ),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final v in _vegetables)
-                      ListTile(
-                        minTileHeight: 48,
-                        leading: const AppIcon(AppIcons.leaf, size: 18, color: AppColors.emerald),
-                        title: Text(v, style: TextStyle(fontWeight: v == item.vegetable ? FontWeight.w700 : FontWeight.w400)),
-                        selected: v == item.vegetable,
-                        selectedTileColor: AppColors.emerald50,
-                        onTap: () => Navigator.of(ctx).pop(v),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (picked != null) setState(() => item.vegetable = picked);
+  void _remove(_Line line) {
+    setState(() => _lines.remove(line));
+    WidgetsBinding.instance.addPostFrameCallback((_) => line.kg.dispose());
   }
 
-  Future<void> _pickDateTime() async {
-    final today = AppClock.today();
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _deliveryAt.isBefore(today) ? today : _deliveryAt,
-      firstDate: today,
-      lastDate: today.add(const Duration(days: 365)),
-    );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_deliveryAt));
-    if (!mounted) return;
-    setState(() => _deliveryAt = DateTime(
-        date.year, date.month, date.day, time?.hour ?? _deliveryAt.hour, time?.minute ?? _deliveryAt.minute));
+  String? get _warning {
+    if (_lines.isEmpty) return 'Tap a vegetable to add it to the order.';
+    if (_storeName.isEmpty) return 'Choose the store.';
+    if (_lines.any((l) => l.value <= 0)) return 'Enter the kg for every vegetable.';
+    final free = _lines.where((l) => l.workerId == null).length;
+    if (free == 0) return null;
+    return '$free ${free == 1 ? 'vegetable has' : 'vegetables have'} no worker yet. You can choose later.';
   }
 
-  List<OrderItem>? _validItems() {
-    final out = <OrderItem>[];
-    for (final i in _items) {
-      if (i.vegetable.isEmpty || i.quantity <= 0 || i.price <= 0) return null;
-      out.add(OrderItem(vegetable: i.vegetable, quantity: i.quantity, unit: i.unit, rate: i.price));
-    }
-    return out;
-  }
+  bool get _blocked => _lines.isEmpty || _storeName.isEmpty || _lines.any((l) => l.value <= 0);
 
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
-    final formOk = _form.currentState!.validate();
-    String? customerError;
-    if (_customer == null && !_newCustomer) customerError = 'Choose a customer or add a new one';
-    if (_newCustomer && _customerCtrl.text.trim().isEmpty) customerError = 'Enter the customer name';
-    final items = _validItems();
-    setState(() {
-      _customerError = customerError;
-      _itemsError = items == null ? 'Add the vegetable, quantity and price for every item' : null;
-    });
-    if (!formOk || customerError != null || items == null) return;
-
-    final auth = context.read<AuthProvider>();
     setState(() => _saving = true);
-    try {
-      final order = await context.read<OrdersProvider>().createOrder(NewOrderInput(
-            customerId: _newCustomer ? null : _customer!.id,
-            customerName: _customerCtrl.text.trim(),
-            customerPhone: _phoneCtrl.text.trim(),
-            items: items,
-            deliveryAt: _deliveryAt,
-            location: _locationCtrl.text.trim(),
-            notes: _notesCtrl.text.trim(),
-            placedBy: auth.user?.name ?? 'Staff',
-            isNewCustomer: _newCustomer,
-          ));
-      if (!mounted) return;
-      await showSuccessDialog(
-        context,
-        title: 'Order created',
-        message: TextSpan(children: [
-          TextSpan(text: 'Order #${order.id} for ${order.customerName} is saved for '),
-          boldSpan(AppDates.full(order.deliveryAt)),
-          const TextSpan(text: '. Managers have been notified.'),
-        ]),
-        primaryLabel: 'View order',
-        onPrimary: () => context.pushReplacement(Routes.order(order.id)),
-        secondaryLabel: 'Back to orders',
-        onSecondary: () => goBack(context, fallback: Routes.orders),
+    final orders = context.read<OrdersProvider>();
+    Order? saved;
+    final ok = await runGuarded(context, () async {
+      saved = await orders.createOrder(
+        storeName: _storeName,
+        packDate: _dateAt(_day),
+        items: [for (final l in _lines) NewItem(vegetable: l.name, kg: l.value, workerId: l.workerId)],
       );
-    } on AppException catch (e) {
-      if (mounted) AppToast.error(context, e.message);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    });
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (ok) _showSaved(saved!);
+  }
+
+  void _showSaved(Order order) {
+    final workforce = context.read<WorkforceProvider>();
+    showSuccessDialog(
+      context,
+      title: 'Order saved for ${order.storeName}',
+      message: TextSpan(children: [
+        const TextSpan(text: 'Pack for '),
+        boldSpan(AppDates.dowDayMonth(order.packDate)),
+        TextSpan(text: '. $_reminder'),
+        for (final i in order.items)
+          TextSpan(text: '\n${i.shortText} · ${workforce.nameOf(i.workerId) ?? 'No worker yet'}'),
+      ]),
+      primaryLabel: 'Done',
+      onPrimary: () => context.go(Routes.home),
+      secondaryLabel: 'Edit order',
+      onSecondary: () => context.pushReplacement(Routes.order(order.id)),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final customers = context.watch<FinanceProvider>().customers;
-    final q = _customerCtrl.text.trim().toLowerCase();
-    final matches = customers.where((c) => q.isEmpty || c.name.toLowerCase().contains(q)).take(4).toList();
-    final today = AppClock.today();
-    final quickDates = [for (final d in [0, 1, 4, 5]) today.add(Duration(days: d))];
+    final orders = context.watch<OrdersProvider>();
+    final workforce = context.watch<WorkforceProvider>();
+    final warning = _warning;
+    final typed = _newStore.text.trim().isNotEmpty;
 
-    return Form(
-      key: _form,
-      child: AppScaffold(
-        appBar: const WhiteAppBar(title: 'New order', backFallback: Routes.orders),
-        bottomBar: ActionBar(children: [
-          Expanded(
-              child: AppButton(
-                  label: 'Cancel', kind: ButtonKind.outline, onPressed: () => goBack(context, fallback: Routes.orders))),
-          Expanded(flex: 2, child: AppButton(label: _saving ? 'Saving...' : 'Create order', onPressed: _saving ? null : _save)),
-        ]),
+    return AppScaffold(
+      appBar: const WhiteAppBar(title: 'New order'),
+      bottomBar: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _customerCard(matches),
-          for (var n = 0; n < _items.length; n++) _itemCard(n),
-          AppCard(
-            dashed: true,
-            onTap: () => setState(() => _items.add(_ItemDraft())),
-            child: const Row(children: [
-              IconBox(AppIcons.plus),
-              SizedBox(width: 12),
-              Flexible(child: Text('Add another vegetable', overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.emerald, fontWeight: FontWeight.w700))),
-            ]),
-          ),
-          if (_itemsError != null) ErrorText(_itemsError!),
-          _summaryCard(),
-          _deliveryCard(quickDates),
+          if (warning != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: StatBanner.simple(tone: BannerTone.warning, icon: AppIcons.alert, message: warning),
+            ),
+          ActionBar(children: [
+            Expanded(child: AppButton(label: 'Cancel', kind: ButtonKind.outline, onPressed: () => goBack(context))),
+            Expanded(
+              flex: 2,
+              child: AppButton(label: _saving ? 'Saving...' : 'Save order', onPressed: _blocked || _saving ? null : _save),
+            ),
+          ]),
         ],
       ),
-    );
-  }
-
-  Widget _customerCard(List<Customer> matches) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const CapsLabel('Customer'),
-          const SizedBox(height: 14),
-          AppTextField(
-            label: 'Customer name',
-            controller: _customerCtrl,
-            focusNode: _customerFocus,
-            hint: 'Search customer',
-            prefixIcon: AppIcons.search,
-            errorText: _customerError,
-            suffix: const AppIcon(AppIcons.down, size: 18, color: AppColors.muted),
-            onChanged: (_) => setState(() {
-              if (!_newCustomer) _customer = null;
-              _showSuggestions = true;
-              _customerError = null;
-            }),
-          ),
-          if (_showSuggestions) ...[
-            const SizedBox(height: 6),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.emerald, width: 1.5),
-                boxShadow: const [BoxShadow(color: Color(0x1F10281C), blurRadius: 20, offset: Offset(0, 8))],
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
+      children: [
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: gapped([
+              const CapsLabel('1. Which store?'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  for (final c in matches)
-                    InkWell(
-                      onTap: () => _selectCustomer(c),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                        color: _customer?.id == c.id ? AppColors.emerald50 : null,
-                        child: Row(children: [
-                          Avatar(Avatar.initialsOf(c.name), size: 32),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text.rich(TextSpan(children: [
-                              TextSpan(text: c.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                              TextSpan(text: ' · ${c.area}', style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-                            ])),
-                          ),
-                        ]),
-                      ),
+                  for (final s in orders.stores)
+                    AppChip(
+                      label: s.name,
+                      selected: !typed && _store == s.name,
+                      onTap: () => setState(() {
+                        _store = s.name;
+                        _newStore.clear();
+                      }),
                     ),
-                  InkWell(
-                    onTap: () {
-                      setState(() {
-                        _newCustomer = true;
-                        _customer = null;
-                        _showSuggestions = false;
-                        _phoneCtrl.clear();
-                        _customerError = null;
-                      });
-                      _customerFocus.unfocus();
-                    },
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: const Row(children: [
-                        AppIcon(AppIcons.userPlus, size: 18, color: AppColors.emerald),
-                        SizedBox(width: 10),
-                        Text('Add new customer', style: TextStyle(color: AppColors.emerald, fontWeight: FontWeight.w600)),
-                      ]),
-                    ),
+                ],
+              ),
+              AppTextField(controller: _newStore, hint: 'Or type a new store name', onChanged: (_) => setState(() {})),
+              const FieldLabel('Pack for'),
+              SegmentedTabs<int>(
+                values: const [0, 1, 2],
+                labelOf: (v) => switch (v) {
+                  0 => 'Today',
+                  1 => 'Tomorrow',
+                  _ => _day > 1 ? AppDates.dowDayMonth(_dateAt(_day)) : 'Pick date',
+                },
+                selected: _day > 1 ? 2 : _day,
+                onChanged: (v) => setState(() {
+                  if (v == 2) {
+                    _calendarOpen = !_calendarOpen;
+                  } else {
+                    _day = v;
+                    _calendarOpen = false;
+                  }
+                }),
+              ),
+              if (_calendarOpen)
+                _Calendar(
+                  selected: _dateAt(_day),
+                  onPick: (d) => setState(() {
+                    _day = AppDates.daysFromToday(d);
+                    _calendarOpen = false;
+                  }),
+                ),
+              if (_day > 1) StatBanner.simple(tone: BannerTone.info, icon: AppIcons.bell, message: _reminder),
+            ], gap: 12),
+          ),
+        ),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: gapped([
+              const CapsLabel('2. Add vegetables'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final v in _vegetables)
+                    AppChip(label: v, selected: _lines.any((l) => l.name == v), onTap: () => _add(v)),
+                ],
+              ),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppTextField(controller: _extra, hint: 'Other vegetable', onSubmitted: (v) => _add(v.trim())),
+                  ),
+                  const SizedBox(width: 10),
+                  AppButton(
+                    label: 'Add',
+                    kind: ButtonKind.secondary,
+                    small: true,
+                    fill: false,
+                    onPressed: () => _add(_extra.text.trim()),
                   ),
                 ],
               ),
-            ),
-          ],
-          if (_newCustomer) ...[
-            const SizedBox(height: 8),
-            const Align(alignment: Alignment.centerLeft, child: StatusBadge('New customer will be created', BadgeTone.progress)),
-          ],
-          const SizedBox(height: 14),
-          AppTextField(
-            label: 'Phone number',
-            controller: _phoneCtrl,
-            prefixIcon: AppIcons.phone,
-            keyboardType: TextInputType.phone,
-            validator: Validators.phone,
+            ], gap: 12),
           ),
-        ],
-      ),
+        ),
+        if (_lines.isNotEmpty) const SectionHeader('3. Quantity and worker'),
+        for (final line in _lines)
+          AppCard(
+            key: ValueKey(line),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: gapped([
+                Row(
+                  children: [
+                    Expanded(child: Text(line.name, style: AppText.heading)),
+                    IconBtn(icon: AppIcons.trash, semanticLabel: 'Remove ${line.name}', size: 18, onPressed: () => _remove(line)),
+                  ],
+                ),
+                AppTextField(
+                  controller: line.kg,
+                  hint: 'Quantity',
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                  textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink),
+                  suffix: const Text('kg', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.muted)),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const FieldLabel('Who packs it?'),
+                WorkerChips(
+                  workers: workforce.onDuty,
+                  selected: line.workerId,
+                  onChanged: (id) => setState(() => line.workerId = id),
+                ),
+              ], gap: 10),
+            ),
+          ),
+      ],
     );
   }
+}
 
-  Widget _summaryCard() {
-    final filled = _items.where((i) => i.vegetable.isNotEmpty && i.amount > 0).toList();
-    return AppCard(
+/// Inline month calendar. Days before today cannot be picked.
+class _Calendar extends StatefulWidget {
+  const _Calendar({required this.selected, required this.onPick});
+  final DateTime selected;
+  final ValueChanged<DateTime> onPick;
+
+  @override
+  State<_Calendar> createState() => _CalendarState();
+}
+
+class _CalendarState extends State<_Calendar> {
+  /// Months ahead of the current one.
+  int _view = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final today = AppClock.today();
+    final first = DateTime(today.year, today.month + _view);
+    final length = DateTime(first.year, first.month + 1, 0).day;
+    final blanks = first.weekday % 7; // The week starts on Sunday.
+
+    Widget cell(int index) {
+      if (index < blanks || index >= blanks + length) return const SizedBox(height: 42);
+      final d = DateTime(first.year, first.month, index - blanks + 1);
+      final past = d.isBefore(today);
+      final on = AppDates.sameDay(d, widget.selected);
+      return Semantics(
+        button: true,
+        selected: on,
+        enabled: !past,
+        label: AppDates.full(d),
+        excludeSemantics: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: past ? null : () => widget.onPick(d),
+          child: Container(
+            height: 42,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: on ? AppColors.forest : null, borderRadius: BorderRadius.circular(10)),
+            child: Text('${d.day}',
+                style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: on ? Colors.white : (past ? const Color(0xFFA9B5AE) : AppColors.ink))),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.border, width: 1.5),
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: Column(
         children: [
-          for (final i in filled) ...[
-            SummaryRow('${i.vegetable} ${Money.qty(i.quantity)} ${i.unit} × ${Money.rupees(i.price)}', Money.rupees(i.amount)),
-            const SizedBox(height: 12),
-          ],
-          if (filled.isEmpty)
-            const Padding(
-                padding: EdgeInsets.only(bottom: 12),
-                child: Text('Add quantity and price to see the bill.', style: TextStyle(color: AppColors.muted))),
-          const Divider(),
-          const SizedBox(height: 12),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Total amount', style: AppText.heading),
-              Text(Money.rupees(_total), style: AppText.xl.copyWith(color: AppColors.forest)),
+              Opacity(
+                opacity: _view == 0 ? .35 : 1,
+                child: IconBtn(
+                  icon: AppIcons.back,
+                  semanticLabel: 'Previous month',
+                  size: 18,
+                  onPressed: _view == 0 ? null : () => setState(() => _view--),
+                ),
+              ),
+              Expanded(child: Text(ReportService.monthName(first), textAlign: TextAlign.center, style: AppText.bodyBold)),
+              IconBtn(icon: AppIcons.right, semanticLabel: 'Next month', size: 18, onPressed: () => setState(() => _view++)),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _deliveryCard(List<DateTime> quickDates) {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const CapsLabel('Delivery'),
-          const SizedBox(height: 14),
-          const FieldLabel('Delivery date'),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 46,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: quickDates.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, i) {
-                final d = quickDates[i];
-                final label = i == 0 ? 'Today' : i == 1 ? 'Tomorrow' : '${AppDates.dow(d)} ${AppDates.dayMonth(d)}';
-                return AppChip(
-                  label: label,
-                  selected: AppDates.sameDay(d, _deliveryAt),
-                  onTap: () => setState(
-                      () => _deliveryAt = DateTime(d.year, d.month, d.day, _deliveryAt.hour, _deliveryAt.minute)),
-                );
-              },
-            ),
           ),
           const SizedBox(height: 8),
-          PickerField(
-            icon: AppIcons.calendar,
-            text: '${AppDates.full(_deliveryAt)} · ${AppDates.time(_deliveryAt)}',
-            onTap: _pickDateTime,
-          ),
-          const SizedBox(height: 6),
-          Text('Future orders are saved and shown under Upcoming orders.',
-              style: AppText.caption.copyWith(fontWeight: FontWeight.w400)),
-          const SizedBox(height: 14),
-          AppTextField(
-            label: 'Delivery location',
-            controller: _locationCtrl,
-            prefixIcon: AppIcons.pin,
-            validator: (v) => Validators.required(v, 'Enter the delivery location'),
-          ),
-          const SizedBox(height: 14),
-          AppTextField(
-              label: 'Notes (optional)',
-              controller: _notesCtrl,
-              maxLines: 3,
-              hint: 'e.g. Deliver before 6 AM, wash tomatoes'),
-        ],
-      ),
-    );
-  }
-
-  Widget _itemCard(int n) {
-    final item = _items[n];
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              CapsLabel('Item ${n + 1}'),
-              Row(children: [
-                Text(item.amount > 0 ? Money.rupees(item.amount) : '',
-                    style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                if (_items.length > 1)
-                  IconButton(
-                    tooltip: 'Remove item',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() => _items.removeAt(n).dispose()),
-                    icon: const AppIcon(AppIcons.trash, size: 18, color: AppColors.red),
-                  ),
-              ]),
+              for (final d in const ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'])
+                Expanded(
+                  child: Text(d,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.muted)),
+                ),
             ],
           ),
-          const SizedBox(height: 14),
-          LabeledField(
-            label: 'Vegetable',
-            child: PickerField(
-              icon: AppIcons.leaf,
-              trailing: AppIcons.down,
-              emphasised: item.vegetable.isNotEmpty,
-              text: item.vegetable.isEmpty ? 'Choose vegetable' : item.vegetable,
-              onTap: () => _pickVegetable(item),
-            ),
-          ),
-          const SizedBox(height: 14),
-          const FieldLabel('Unit'),
-          const SizedBox(height: 6),
-          SegmentedTabs<String>(
-              values: _units, labelOf: (u) => u, selected: item.unit, onChanged: (u) => setState(() => item.unit = u)),
-          const SizedBox(height: 14),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: AppTextField(
-                  label: 'Quantity',
-                  controller: item.qty,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  suffix: Text(item.unit, style: const TextStyle(color: AppColors.muted)),
-                  validator: (v) => Validators.positiveNumber(v, 'Enter quantity'),
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: AppTextField(
-                  label: 'Price per ${item.unit}',
-                  controller: item.rate,
-                  prefixText: '₹',
-                  keyboardType: TextInputType.number,
-                  inputFormatters: digitsOnly,
-                  validator: (v) => Validators.positiveNumber(v, 'Enter price'),
-                  onChanged: (_) => setState(() {}),
-                ),
-              ),
-            ],
-          ),
+          const SizedBox(height: 4),
+          for (var week = 0; week * 7 < blanks + length; week++)
+            Row(children: [for (var i = 0; i < 7; i++) Expanded(child: cell(week * 7 + i))]),
         ],
       ),
     );

@@ -1,7 +1,7 @@
 # JVR Agan Vegetables – Mandi App (Flutter, Android)
 
 Native Flutter frontend for the Commission Mandi Management System, built from
-`design/JVR Agan Vegetables - Mandi App V1.html`. No WebView, no backend: all data
+`sample frontend/JVR Agan Vegetables - Mandi App V1.html`. No WebView, no backend: all data
 comes from an in-memory mock layer that is ready to be swapped for FastAPI.
 
 ## Run
@@ -13,8 +13,15 @@ flutter analyze
 flutter test
 ```
 
-Demo login (prefilled): mobile `98765 43210`, password `mandi1234`. Pick **Owner**,
-**Manager** or **Worker** on the login screen to sign in as that role.
+Demo sign-in (password `mandi1234`). The account decides the role:
+
+| Role | Mobile number |
+|------|---------------|
+| Owner (prefilled) | `98765 43210` |
+| Manager (Suresh K) | `98402 33445` |
+| Worker (Selvi) | `99444 55210` |
+
+Any other number can be registered with **Create account** and starts as a worker.
 Long-press the version text on the login screen to toggle "simulate offline" and
 see the error / retry states.
 
@@ -22,13 +29,12 @@ see the error / retry states.
 
 | Role | Bottom nav | Notes |
 |------|-----------|-------|
-| Owner (admin) | Home · Orders · Finance · More | Everything, including recording payments |
-| Manager | Home · Orders · Tasks · More | Screens limited by the permissions the owner sets (Role Permissions); view-only finance |
+| Owner | Home · Orders · Reports · Finance · More | Everything, including making a worker a manager |
+| Manager | Home · Orders · Reports · More | Creates orders, assigns workers; no finance, no order cancelling |
 | Worker | Home · My Tasks · Notifications · Profile | Own tasks only |
 
 `AccessPolicy` (`features/auth/services/access_policy.dart`) is the single place that
-decides who may open which route. The router redirect uses it, and widgets use it to
-hide actions.
+decides who may open which route.
 
 ## Architecture
 
@@ -46,38 +52,36 @@ lib/
     models/  data/ (repository interface)  providers/  services/  widgets/  screens/
 ```
 
-Features: auth, dashboard, orders, finance, workers, tasks, notifications, settings,
+Features: auth, home, orders, reports, finance, workers, notifications, settings,
 worker_portal.
 
 * **State**: Provider. Each provider extends `RepoNotifier`, loads through a repository
   and refreshes when the repository reports a change.
-* **Money rules** live in pure Dart: `FinanceCalculator`, `DashboardStats`,
-  `TaskService`, `ActivityFeed`, `OrderText`. Widgets only display results.
-  Sales and collections are separate; customer receivables and supplier payables are
-  separate; partial payments are supported; a payment cannot exceed the balance.
-* **Amounts** are whole rupees (`int`). Convert at the API boundary if the backend uses paise or decimals.
+* **Tasks** are the vegetable lines of an order: each has a weight, a worker and a packed flag.
+  Reminders and worker notifications are worked out from the orders.
+* **Money** is a simple account per store ("I gave" / "I got") plus the owner's expenses.
+  Orders carry no prices.
+* **Excel** reports are written in Dart (`features/reports/services/xlsx_writer.dart`) and
+  handed to the Android share sheet.
+* **Amounts** are whole rupees (`int`).
 
 ## FastAPI integration points
 
 1. Implement each repository interface in `features/*/data/*_repository.dart`
    (`AuthRepository`, `OrderRepository`, `FinanceRepository`, `WorkforceRepository`,
-   `NotificationRepository`, `SettingsRepository`) with HTTP calls.
+   `SettingsRepository`) with HTTP calls.
 2. In `lib/app.dart` replace the `Mock*Repository(_db)` constructors with the API ones.
 3. Throw `AppException` subclasses (`NetworkException`, `AuthException`, …) from the
    repositories; the screens already show loading, empty, error and retry states for them.
 4. `AppClock.useRealTime = true` switches from the fixed demo date (8 Dec 2026) to the device clock.
-5. Replace the repository `changes` stream with whatever refresh trigger you prefer
-   (polling, push, or an explicit refresh after each mutation).
-6. Settings screens that persist data (`saveProfile`, `saveUser`, `saveManagerPermissions`,
-   notification toggles, `backUpNow`) already go through `SettingsRepository`.
+5. Replace the repository `changes` stream with whatever refresh trigger you prefer.
 
 ## Tests
 
-* `test/unit` – money formatting, validators, access policy, finance calculator and the
-  mock finance flow (partial payments, payable vs receivable separation).
-* `test/widget` – login validation, role navigation, worker blocked from finance,
-  record-payment flow, and a smoke test that opens every screen for every role and fails
-  on any layout/build exception.
+* `test/unit` – formatting, validators, access policy, the demo data totals, sign-in,
+  store balances and Excel export.
+* `test/widget` – the main flows per role, and a smoke test that opens every screen for every
+  role on a normal and a small phone and fails on any layout/build exception.
 
 ## Notes
 
@@ -87,3 +91,4 @@ worker_portal.
   `assets/` if the app must work offline on first launch.
 * Building an APK needs the Android SDK (`flutter build apk`); it is not installed on the
   machine this was authored on, so only `flutter analyze` and `flutter test` were run.
+* The language switch (English / தமிழ்) does not translate the app yet.

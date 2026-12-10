@@ -1,50 +1,44 @@
 enum WorkRole {
-  loader('Loader', 'Loader'),
-  weigher('Weigher', 'Weigher'),
-  sorter('Sorter', 'Sorter and grader'),
-  driver('Driver', 'Tempo driver'),
-  packer('Packer', 'Packer');
+  loader('Loader'),
+  weigher('Weigher'),
+  sorter('Sorter'),
+  driver('Driver'),
+  packer('Packer');
 
-  const WorkRole(this.label, this.title);
-
-  /// Short label for chips.
+  const WorkRole(this.label);
   final String label;
-
-  /// Description used in lists.
-  final String title;
 }
-
-enum WorkerAvailability { busy, available, onLeave }
 
 class Worker {
   const Worker({
     required this.id,
     required this.name,
     required this.phone,
-    required this.role,
+    this.role = WorkRole.loader,
     this.canLogin = true,
     this.onDuty = true,
-    this.backOn,
-    this.managerName = 'Suresh Kumar',
+    this.isManager = false,
   });
 
+  /// Empty for a worker that has not been saved yet.
   final String id;
   final String name;
   final String phone;
   final WorkRole role;
   final bool canLogin;
   final bool onDuty;
-  final DateTime? backOn;
-  final String managerName;
 
-  Worker copyWith({String? name, String? phone, WorkRole? role, bool? canLogin, bool? onDuty}) => Worker(
-        id: id,
+  /// Managers create orders, assign workers and see reports.
+  final bool isManager;
+
+  Worker copyWith({String? id, String? name, String? phone, WorkRole? role, bool? canLogin, bool? onDuty, bool? isManager}) =>
+      Worker(
+        id: id ?? this.id,
         name: name ?? this.name,
         phone: phone ?? this.phone,
         role: role ?? this.role,
         canLogin: canLogin ?? this.canLogin,
         onDuty: onDuty ?? this.onDuty,
-        backOn: backOn,
-        managerName: managerName,
+        isManager: isManager ?? this.isManager,
       );
 }

@@ -1,48 +1,77 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/router/routes.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
+import '../../../core/utils/date_format.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../notifications/models/app_notification.dart';
-import '../../notifications/providers/notifications_provider.dart';
-import '../../notifications/widgets/notification_widgets.dart';
+import '../../orders/providers/orders_provider.dart';
 
+/// Notices are worked out from the worker's own tasks.
 class WorkerNotificationsScreen extends StatelessWidget {
   const WorkerNotificationsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<NotificationsProvider>();
-    final workerId = context.watch<AuthProvider>().user?.workerId;
-    final items = provider.workerInbox(workerId);
-    final hasUnread = items.any((n) => !n.read);
+    final orders = context.watch<OrdersProvider>();
+    final mine = orders.tasksOf(context.watch<AuthProvider>().user?.workerId);
+
+    ListRow row(Task t,
+            {required String icon,
+            required IconTone tone,
+            required String title,
+            required String line,
+            required String note,
+            bool unread = false}) =>
+        ListRow(
+          tint: unread ? AppColors.unreadTint : null,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          leading: IconBox(icon, tone: tone),
+          title: title,
+          subtitleWidget: Text(line, style: AppText.small),
+          subtitle: note,
+          onTap: () => context.push(Routes.myTask(t.item.id)),
+        );
+
+    final rows = [
+      for (final t in mine.where((t) => t.order.daysAhead == 0 && !t.item.packed))
+        row(t,
+            icon: AppIcons.bell,
+            tone: IconTone.amber,
+            title: 'New task: ${t.item.shortText}',
+            line: t.order.storeName,
+            note: AppDates.dayTime(t.order.placedAt),
+            unread: true),
+      for (final t in mine.where((t) => t.order.daysAhead > 0 && !t.item.packed))
+        row(t,
+            icon: AppIcons.calendar,
+            tone: IconTone.blue,
+            title: 'Coming later: ${t.item.shortText}',
+            line: '${t.order.storeName} · pack for ${AppDates.dowDayMonth(t.order.packDate)}',
+            note: t.order.daysAhead > 1 ? 'You will be reminded one day before' : 'Pack tomorrow'),
+      for (final t in mine.where((t) => t.order.daysAhead == 0 && t.item.packed))
+        row(t,
+            icon: AppIcons.check,
+            tone: IconTone.blue,
+            title: 'Task completed',
+            line: '${t.item.shortText} · ${t.order.storeName}',
+            note: 'Today'),
+    ];
 
     return AppScaffold(
-      appBar: WhiteAppBar(
-        title: 'Notifications',
-        large: true,
-        showBack: false,
-        actions: [
-          if (hasUnread)
-            AppButton(
-              label: 'Mark all read',
-              small: true,
-              fill: false,
-              kind: ButtonKind.secondary,
-              onPressed: () => provider.markAllRead(NotificationAudience.worker, workerId: workerId),
-            ),
-        ],
-      ),
-      onRefresh: provider.refresh,
+      appBar: const WhiteAppBar(title: 'Notifications', showBack: false, large: true),
+      onRefresh: orders.refresh,
       children: [
-        if (provider.isLoading)
-          const SkeletonRows(count: 4)
-        else if (provider.hasError)
-          ErrorState(onRetry: provider.load)
-        else if (items.isEmpty)
-          const EmptyState(icon: AppIcons.bell, title: 'You are all caught up', message: 'New alerts will appear here.')
-        else
-          NotificationList(items: items),
+        AsyncSection(
+          status: orders.status,
+          onRetry: orders.load,
+          builder: (context) => rows.isEmpty
+              ? const EmptyState(icon: AppIcons.bell, title: 'No notifications')
+              : ListCard(children: rows),
+        ),
       ],
     );
   }

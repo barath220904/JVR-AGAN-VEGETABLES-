@@ -303,7 +303,6 @@ class AppChip extends StatelessWidget {
         child: Container(
           height: height,
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? AppColors.forest : Colors.white,
             borderRadius: BorderRadius.circular(22),
@@ -312,9 +311,13 @@ class AppChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(label,
-                  style: TextStyle(
-                      fontSize: 13, fontWeight: FontWeight.w600, color: selected ? Colors.white : AppColors.muted)),
+              Flexible(
+                child: Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600, color: selected ? Colors.white : AppColors.muted)),
+              ),
               if (count != null) ...[
                 const SizedBox(width: 6),
                 Opacity(

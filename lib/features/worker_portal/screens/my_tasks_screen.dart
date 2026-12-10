@@ -1,18 +1,20 @@
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/router/routes.dart';
-import '../../../core/utils/app_clock.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../auth/providers/auth_provider.dart';
-import '../../tasks/models/task.dart';
-import '../../tasks/widgets/task_widgets.dart';
-import '../../workers/providers/workforce_provider.dart';
+import '../../orders/providers/orders_provider.dart';
+import 'worker_task_cards.dart';
 
-enum _Tab { today, pending, completed, upcoming }
+enum _Tab {
+  todo('To do'),
+  completed('Completed'),
+  upcoming('Upcoming');
 
-/// Worker's own tasks, filtered by tab.
+  const _Tab(this.label);
+  final String label;
+}
+
 class MyTasksScreen extends StatefulWidget {
   const MyTasksScreen({super.key});
 
@@ -21,46 +23,39 @@ class MyTasksScreen extends StatefulWidget {
 }
 
 class _MyTasksScreenState extends State<MyTasksScreen> {
-  _Tab _tab = _Tab.today;
+  _Tab _tab = _Tab.todo;
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<AuthProvider>().user!;
-    final workforce = context.watch<WorkforceProvider>();
-    final today = AppClock.today();
-    final mine = workforce.service.tasksFor(user.workerId ?? '', workforce.tasks)..sort((a, b) => a.dueAt.compareTo(b.dueAt));
-
-    bool inTab(WorkTask t) {
-      final s = t.statusOn(today);
-      return switch (_tab) {
-        _Tab.today => DateTime(t.dueAt.year, t.dueAt.month, t.dueAt.day) == today,
-        _Tab.pending => s == TaskStatus.pending,
-        _Tab.completed => s == TaskStatus.completed,
-        _Tab.upcoming => s == TaskStatus.upcoming,
-      };
-    }
-
-    final list = mine.where(inTab).toList();
-    String label(_Tab t) => switch (t) {
-          _Tab.today => 'Today',
-          _Tab.pending => 'Pending',
-          _Tab.completed => 'Completed',
-          _Tab.upcoming => 'Upcoming',
-        };
+    final orders = context.watch<OrdersProvider>();
+    final mine = orders.tasksOf(context.watch<AuthProvider>().user?.workerId);
+    final list = mine
+        .where((t) => switch (_tab) {
+              _Tab.todo => t.order.daysAhead <= 0 && !t.item.packed,
+              _Tab.completed => t.item.packed,
+              _Tab.upcoming => t.order.daysAhead > 0 && !t.item.packed,
+            })
+        .toList();
 
     return AppScaffold(
-      appBar: const WhiteAppBar(title: 'My tasks', large: true, showBack: false),
-      onRefresh: workforce.refresh,
+      appBar: const WhiteAppBar(title: 'My tasks', showBack: false, large: true),
+      onRefresh: orders.refresh,
       children: [
-        SegmentedTabs<_Tab>(values: _Tab.values, labelOf: label, selected: _tab, onChanged: (t) => setState(() => _tab = t), fontSize: 12),
-        if (workforce.isLoading)
-          const SkeletonRows(count: 3)
-        else if (workforce.hasError)
-          ErrorState(onRetry: workforce.load)
-        else if (list.isEmpty)
-          const EmptyState(icon: AppIcons.tasks, title: 'Nothing here', message: 'New tasks from your manager will show up here.')
-        else
-          for (final t in list) WorkerTaskCard(task: t, showProgress: false, onTap: () => context.push(Routes.myTask(t.id))),
+        SegmentedTabs<_Tab>(
+          values: _Tab.values,
+          labelOf: (t) => t.label,
+          selected: _tab,
+          onChanged: (t) => setState(() => _tab = t),
+        ),
+        AsyncSection(
+          status: orders.status,
+          onRetry: orders.load,
+          builder: (context) => list.isEmpty
+              ? const EmptyState(icon: AppIcons.tasks, title: 'Nothing here', message: 'New tasks will show up here.')
+              : _tab == _Tab.todo
+                  ? Column(children: gapped([for (final t in list) OpenTaskCard(t)]))
+                  : TaskListCard(tasks: list, later: _tab == _Tab.upcoming),
+        ),
       ],
     );
   }

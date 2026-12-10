@@ -1,0 +1,94 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../../core/router/routes.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_text.dart';
+import '../../../core/utils/date_format.dart';
+import '../../../core/widgets/widgets.dart';
+import '../../auth/providers/auth_provider.dart';
+import '../../orders/providers/orders_provider.dart';
+import '../../workers/providers/workforce_provider.dart';
+import 'task_confirm.dart';
+
+class TaskDetailsScreen extends StatelessWidget {
+  const TaskDetailsScreen({super.key, required this.itemId});
+  final String itemId;
+
+  @override
+  Widget build(BuildContext context) {
+    final orders = context.watch<OrdersProvider>();
+    final workforce = context.watch<WorkforceProvider>();
+    final found = orders.taskById(itemId);
+    // A worker only ever sees their own task.
+    final task = found?.item.workerId == context.watch<AuthProvider>().user?.workerId ? found : null;
+    final others = task == null ? const [] : task.order.items.where((i) => i.id != itemId).toList();
+    final today = task != null && task.order.daysAhead <= 0;
+
+    return AppScaffold(
+      appBar: WhiteAppBar(
+        title: 'Task details',
+        backFallback: Routes.myTasks,
+        actions: [
+          if (task != null)
+            task.item.packed
+                ? const StatusBadge('Completed', BadgeTone.done)
+                : StatusBadge(today ? 'To do' : 'Later', BadgeTone.pending),
+        ],
+      ),
+      bottomBar: task == null
+          ? null
+          : ActionBar(children: [
+              Expanded(
+                child: !task.item.packed && today
+                    ? AppButton(
+                        label: 'Mark completed', icon: AppIcons.check, onPressed: () => confirmCompleted(context, task))
+                    : AppButton(
+                        label: 'Back to my tasks',
+                        kind: ButtonKind.outline,
+                        onPressed: () => goBack(context, fallback: Routes.myTasks)),
+              ),
+            ]),
+      children: [
+        if (orders.isLoading)
+          const SkeletonRows(count: 2)
+        else if (orders.hasError)
+          ErrorState(onRetry: orders.load)
+        else if (task == null)
+          const EmptyState(icon: AppIcons.tasks, title: 'Task not found')
+        else ...[
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: gapped([
+                Text('${task.item.vegetable} · ${task.item.kgText} kg', style: AppText.xl.copyWith(fontSize: 30)),
+                Text(task.order.storeName, style: AppText.heading),
+                Row(children: [
+                  const AppIcon(AppIcons.clock, size: 16, color: AppColors.muted),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Order #${task.order.id} · Pack for ${today ? 'today' : AppDates.dowDayMonth(task.order.packDate)}',
+                      style: const TextStyle(color: AppColors.muted),
+                    ),
+                  ),
+                ]),
+              ], gap: 6),
+            ),
+          ),
+          if (others.isNotEmpty) ...[
+            const SectionHeader('Also on this order'),
+            ListCard(children: [
+              for (final i in others)
+                ListRow(
+                  leading: Avatar(Avatar.initialsOf(workforce.nameOf(i.workerId) ?? '?')),
+                  title: workforce.nameOf(i.workerId) ?? 'No worker yet',
+                  trailing: Text(i.shortText, style: AppText.caption),
+                ),
+            ]),
+          ],
+        ],
+      ],
+    );
+  }
+}

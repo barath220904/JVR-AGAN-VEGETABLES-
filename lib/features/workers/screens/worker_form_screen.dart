@@ -1,16 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../core/data/app_exception.dart';
 import '../../../core/router/routes.dart';
+import '../../../core/theme/app_text.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../orders/widgets/order_widgets.dart';
 import '../models/worker.dart';
 import '../providers/workforce_provider.dart';
 
-/// Add a worker, or edit an existing one when [workerId] is given.
 class WorkerFormScreen extends StatefulWidget {
   const WorkerFormScreen({super.key, this.workerId});
+
+  /// Null when adding a new worker.
   final String? workerId;
 
   @override
@@ -21,14 +23,9 @@ class _WorkerFormScreenState extends State<WorkerFormScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _phone = TextEditingController();
-  WorkRole _role = WorkRole.loader;
-  bool _canLogin = true;
-  bool _onDuty = true;
-  bool _loaded = false;
+  Worker _draft = const Worker(id: '', name: '', phone: '');
+  bool _filled = false;
   bool _saving = false;
-  Worker? _existing;
-
-  bool get _isEdit => widget.workerId != null;
 
   @override
   void dispose() {
@@ -37,103 +34,119 @@ class _WorkerFormScreenState extends State<WorkerFormScreen> {
     super.dispose();
   }
 
-  void _loadFrom(Worker w) {
-    _existing = w;
-    _name.text = w.name;
-    _phone.text = w.phone;
-    _role = w.role;
-    _canLogin = w.canLogin;
-    _onDuty = w.onDuty;
-  }
-
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _saving = true);
-    try {
-      final base = _existing;
-      final worker = Worker(
-        id: base?.id ?? '',
-        name: _name.text.trim(),
-        phone: _phone.text.trim(),
-        role: _role,
-        canLogin: _canLogin,
-        onDuty: _onDuty,
-        backOn: base?.backOn,
-        managerName: base?.managerName ?? 'Suresh Kumar',
-      );
-      await context.read<WorkforceProvider>().saveWorker(worker);
-      if (!mounted) return;
-      AppToast.show(context, 'Worker saved');
-      goBack(context, fallback: Routes.workers);
-    } on AppException catch (e) {
-      if (mounted) AppToast.error(context, e.message);
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
+    final workforce = context.read<WorkforceProvider>();
+    final ok = await runGuarded(
+        context, () => workforce.save(_draft.copyWith(name: _name.text.trim(), phone: _phone.text.trim())));
+    if (!mounted) return;
+    if (!ok) return setState(() => _saving = false);
+    AppToast.show(context, 'Worker saved');
+    goBack(context, fallback: Routes.workers);
   }
 
-  Future<void> _remove() async {
-    final w = _existing!;
-    final provider = context.read<WorkforceProvider>();
-    final yes = await showConfirmSheet(
+  Future<void> _changeRole(Worker w) async {
+    final toManager = !w.isManager;
+    final ok = await showConfirmSheet(
       context,
-      icon: AppIcons.alert,
+      title: toManager ? 'Make ${w.name} a manager?' : 'Change ${w.name} back to worker?',
+      message: toManager
+          ? '${w.name} will be able to create orders, assign workers and see reports. Finance stays with you.'
+          : '${w.name} will see only their own tasks.',
+      confirmLabel: toManager ? 'Yes, make manager' : 'Yes, change to worker',
+      cancelLabel: 'Not now',
+    );
+    if (!ok || !mounted) return;
+    final workforce = context.read<WorkforceProvider>();
+    final saved = await runGuarded(context, () => workforce.save(w.copyWith(isManager: toManager)));
+    if (saved && mounted) setState(() => _draft = _draft.copyWith(isManager: toManager));
+  }
+
+  Future<void> _remove(Worker w) async {
+    final ok = await showConfirmSheet(
+      context,
       title: 'Remove ${w.name}?',
-      message: 'They will lose app access. Any open tasks today must be given to another worker first.',
+      message: 'Orders still to be packed must be given to another worker first.',
       confirmLabel: 'Yes, remove worker',
       cancelLabel: 'Keep worker',
       destructive: true,
+      icon: AppIcons.alert,
     );
-    if (!yes || !mounted) return;
-    try {
-      await provider.removeWorker(w.id);
-      if (!mounted) return;
-      AppToast.show(context, '${w.name} removed');
+    if (!ok || !mounted) return;
+    final workforce = context.read<WorkforceProvider>();
+    if (await runGuarded(context, () => workforce.remove(w.id)) && mounted) {
       goBack(context, fallback: Routes.workers);
-    } on AppException catch (e) {
-      if (mounted) AppToast.error(context, e.message);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<WorkforceProvider>();
-    if (_isEdit && !_loaded && provider.isReady) {
-      final w = provider.workerById(widget.workerId);
-      if (w != null) _loadFrom(w);
-      _loaded = true;
+    final workforce = context.watch<WorkforceProvider>();
+    final existing = widget.workerId == null ? null : workforce.byId(widget.workerId);
+    final isEdit = widget.workerId != null;
+    if (!_filled && existing != null) {
+      _draft = existing;
+      _name.text = existing.name;
+      _phone.text = existing.phone;
+      _filled = true;
     }
-    final missing = _isEdit && provider.isReady && _existing == null;
+    final waiting = isEdit && !_filled;
 
     return Form(
       key: _form,
       child: AppScaffold(
-        appBar: WhiteAppBar(title: _isEdit ? 'Edit worker' : 'Add worker', backFallback: Routes.workers),
-        bottomBar: missing
-            ? null
-            : ActionBar(children: [
-                Expanded(child: AppButton(label: 'Cancel', kind: ButtonKind.outline, onPressed: () => goBack(context, fallback: Routes.workers))),
-                Expanded(flex: 2, child: AppButton(label: _saving ? 'Saving...' : 'Save worker', onPressed: _saving ? null : _save)),
-              ]),
+        appBar: WhiteAppBar(title: isEdit ? 'Edit worker' : 'Add worker', backFallback: Routes.workers),
+        bottomBar: ActionBar(children: [
+          Expanded(
+            child: AppButton(
+                label: 'Cancel', kind: ButtonKind.outline, onPressed: () => goBack(context, fallback: Routes.workers)),
+          ),
+          Expanded(
+            flex: 2,
+            child: AppButton(label: _saving ? 'Saving...' : 'Save worker', onPressed: _saving || waiting ? null : _save),
+          ),
+        ]),
         children: [
-          if (_isEdit && provider.isLoading)
+          if (waiting)
             const SkeletonRows(count: 3)
-          else if (missing)
-            EmptyState(icon: AppIcons.users, title: 'Worker not found', actionLabel: 'Back to workers', onAction: () => goBack(context, fallback: Routes.workers))
           else ...[
+            if (existing != null)
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: gapped([
+                    Row(children: [
+                      const Expanded(child: FieldLabel('App role')),
+                      existing.isManager
+                          ? const StatusBadge('Manager', BadgeTone.done)
+                          : const StatusBadge('Worker', BadgeTone.pending),
+                    ]),
+                    Text(
+                      existing.isManager
+                          ? 'Can create orders, assign workers and see reports. Cannot see Finance.'
+                          : 'Sees only the tasks given to them.',
+                      style: AppText.caption,
+                    ),
+                    AppButton(
+                      label: existing.isManager ? 'Change back to worker' : 'Make manager',
+                      kind: ButtonKind.secondary,
+                      onPressed: () => _changeRole(existing),
+                    ),
+                  ], gap: 10),
+                ),
+              ),
             AppCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                children: gapped([
                   AppTextField(
                     label: 'Full name',
                     controller: _name,
                     prefixIcon: AppIcons.user,
                     hint: 'Worker name',
-                    validator: (v) => Validators.required(v, 'Please enter the worker name'),
-                    textInputAction: TextInputAction.next,
+                    validator: (v) => Validators.required(v, 'Please enter the name'),
                   ),
-                  const SizedBox(height: 14),
                   AppTextField(
                     label: 'Mobile number',
                     controller: _phone,
@@ -142,17 +155,37 @@ class _WorkerFormScreenState extends State<WorkerFormScreen> {
                     keyboardType: TextInputType.phone,
                     validator: Validators.phone,
                   ),
-                  const SizedBox(height: 14),
-                  const FieldLabel('Work role'),
-                  const SizedBox(height: 6),
-                  ChoiceChips<WorkRole>(values: WorkRole.values, labelOf: (r) => r.label, selected: _role, onChanged: (r) => setState(() => _role = r)),
-                  const SizedBox(height: 14),
-                  SwitchRow(title: 'Can log in to the app', subtitle: 'Worker sees only assigned tasks', value: _canLogin, onChanged: (v) => setState(() => _canLogin = v)),
-                  SwitchRow(title: 'On duty', subtitle: 'Turn off when on leave', value: _onDuty, onChanged: (v) => setState(() => _onDuty = v)),
-                ],
+                  LabeledField(
+                    label: 'Work role',
+                    child: ChoiceChips<WorkRole>(
+                      values: WorkRole.values,
+                      labelOf: (r) => r.label,
+                      selected: _draft.role,
+                      onChanged: (r) => setState(() => _draft = _draft.copyWith(role: r)),
+                    ),
+                  ),
+                  SwitchRow(
+                    title: 'Can log in to the app',
+                    subtitle: 'Worker sees only assigned tasks',
+                    value: _draft.canLogin,
+                    onChanged: (v) => setState(() => _draft = _draft.copyWith(canLogin: v)),
+                  ),
+                  SwitchRow(
+                    title: 'On duty',
+                    subtitle: 'Turn off when on leave',
+                    value: _draft.onDuty,
+                    onChanged: (v) => setState(() => _draft = _draft.copyWith(onDuty: v)),
+                  ),
+                ]),
               ),
             ),
-            if (_isEdit) AppButton(label: 'Remove worker', icon: AppIcons.trash, kind: ButtonKind.dangerOutline, onPressed: _remove),
+            if (existing != null)
+              AppButton(
+                label: 'Remove worker',
+                icon: AppIcons.trash,
+                kind: ButtonKind.dangerOutline,
+                onPressed: () => _remove(existing),
+              ),
           ],
         ],
       ),

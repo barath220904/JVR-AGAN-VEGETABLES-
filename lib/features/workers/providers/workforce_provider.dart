@@ -1,73 +1,33 @@
 import '../../../core/state/repo_notifier.dart';
-import '../../../core/utils/app_clock.dart';
-import '../../tasks/models/task.dart';
-import '../../tasks/services/task_service.dart';
 import '../data/workforce_repository.dart';
 import '../models/worker.dart';
 
-/// Workers and their tasks.
 class WorkforceProvider extends RepoNotifier {
-  WorkforceProvider(this._repo, {this.service = const TaskService()}) : super(_repo.changes);
-
+  WorkforceProvider(this._repo) : super(_repo.changes);
   final WorkforceRepository _repo;
-  final TaskService service;
 
-  List<Worker> _workers = const [];
-  List<WorkTask> _tasks = const [];
-
-  List<Worker> get workers => _workers;
-
-  /// Newest/most urgent first is decided by screens; this is data order.
-  List<WorkTask> get tasks => _tasks;
+  /// Everyone on the team, including managers.
+  List<Worker> everyone = const [];
 
   @override
-  Future<void> fetch() async {
-    final r = await Future.wait<Object>([_repo.fetchWorkers(), _repo.fetchTasks()]);
-    _workers = r[0] as List<Worker>;
-    _tasks = r[1] as List<WorkTask>;
-  }
+  Future<void> fetch() async => everyone = await _repo.fetchWorkers();
 
-  Worker? workerById(String? id) {
-    for (final w in _workers) {
-      if (w.id == id) return w;
-    }
-    return null;
-  }
+  List<Worker> get managers => everyone.where((w) => w.isManager).toList();
+  List<Worker> get workers => everyone.where((w) => !w.isManager).toList();
 
-  WorkTask? taskById(String id) {
-    for (final t in _tasks) {
-      if (t.id == id) return t;
-    }
-    return null;
-  }
+  /// Workers who can be given work today.
+  List<Worker> get onDuty => workers.where((w) => w.onDuty).toList();
 
-  WorkerAvailability availability(Worker w) => service.availability(w, _tasks, AppClock.today());
-  int tasksTodayFor(Worker w) => service.todayFor(w.id, _tasks, AppClock.today()).length;
+  Worker? byId(String? id) => everyone.where((w) => w.id == id).firstOrNull;
+  String? nameOf(String? id) => byId(id)?.name;
 
-  int get onDutyCount => _workers.where((w) => w.onDuty).length;
-  int get onLeaveCount => _workers.where((w) => !w.onDuty).length;
-
-  TaskStatus statusOf(WorkTask t) => t.statusOn(AppClock.today());
-
-  Future<Worker> saveWorker(Worker w) async {
-    final saved = await _repo.saveWorker(w);
+  Future<void> save(Worker w) async {
+    await _repo.saveWorker(w);
     await refresh();
-    return saved;
   }
 
-  Future<void> removeWorker(String id) async {
+  Future<void> remove(String id) async {
     await _repo.removeWorker(id);
-    await refresh();
-  }
-
-  Future<WorkTask> createTask(NewTaskInput input) async {
-    final t = await _repo.createTask(input);
-    await refresh();
-    return t;
-  }
-
-  Future<void> updateProgress(String taskId, int progress) async {
-    await _repo.updateTaskProgress(taskId, progress);
     await refresh();
   }
 }

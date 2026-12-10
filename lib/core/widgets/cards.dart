@@ -273,7 +273,7 @@ class SectionHeader extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(title, style: AppText.heading),
+          Flexible(child: Text(title, style: AppText.heading)),
           if (actionLabel != null)
             InkWell(
               onTap: onAction,

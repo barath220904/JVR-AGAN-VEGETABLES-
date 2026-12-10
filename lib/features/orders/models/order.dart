@@ -1,151 +1,94 @@
+import '../../../core/utils/date_format.dart';
 import '../../../core/utils/money.dart';
 
-enum OrderStatus {
-  pending('Pending'),
-  inProgress('In Progress'),
-  completed('Completed'),
-  cancelled('Cancelled');
-
-  const OrderStatus(this.label);
-  final String label;
+class Store {
+  const Store({required this.id, required this.name, this.phone = ''});
+  final String id;
+  final String name;
+  final String phone;
 }
 
-enum PayState {
-  paid('Paid'),
-  partial('Partial'),
-  unpaid('Unpaid');
-
-  const PayState(this.label);
-  final String label;
-}
-
+/// One vegetable on an order. This is also the unit of work ("task") for a worker.
 class OrderItem {
-  const OrderItem({required this.vegetable, required this.quantity, required this.unit, required this.rate});
+  const OrderItem({required this.id, required this.vegetable, required this.kg, this.workerId, this.packed = false});
 
+  final String id;
   final String vegetable;
-  final double quantity;
-  final String unit;
+  final double kg;
+  final String? workerId;
+  final bool packed;
 
-  /// Price per [unit] in rupees.
-  final int rate;
+  String get kgText => Money.qty(kg);
 
-  int get amount => (quantity * rate).round();
+  /// `Tomato 100 kg`
+  String get shortText => '$vegetable $kgText kg';
 
-  /// `Tomato 600 kg`
-  String get shortText => '$vegetable ${Money.qty(quantity)} $unit';
-
-  /// `600 kg × ₹32`
-  String get priceText => '${Money.qty(quantity)} $unit × ${Money.rupees(rate)}';
+  OrderItem copyWith({String? workerId, bool clearWorker = false, bool? packed}) => OrderItem(
+        id: id,
+        vegetable: vegetable,
+        kg: kg,
+        workerId: clearWorker ? null : (workerId ?? this.workerId),
+        packed: packed ?? this.packed,
+      );
 }
 
 class Order {
   const Order({
     required this.id,
-    required this.customerId,
-    required this.customerName,
+    required this.storeName,
     required this.items,
-    required this.deliveryAt,
+    required this.packDate,
     required this.placedAt,
-    required this.placedBy,
-    this.location = '',
-    this.notes = '',
-    this.status = OrderStatus.pending,
-    this.paidAmount = 0,
-    this.workerIds = const [],
-    this.assignedAt,
-    this.startedAt,
-    this.completedAt,
-    this.cancelledAt,
-    this.cancelledBy,
   });
 
   /// Order number shown as `#2481`.
   final String id;
-  final String customerId;
-  final String customerName;
+  final String storeName;
   final List<OrderItem> items;
-  final DateTime deliveryAt;
+
+  /// The day the order has to be packed (date only).
+  final DateTime packDate;
   final DateTime placedAt;
-  final String placedBy;
-  final String location;
-  final String notes;
-  final OrderStatus status;
-  final int paidAmount;
-  final List<String> workerIds;
-  final DateTime? assignedAt;
-  final DateTime? startedAt;
-  final DateTime? completedAt;
-  final DateTime? cancelledAt;
-  final String? cancelledBy;
 
-  int get total => items.fold(0, (s, i) => s + i.amount);
-  int get due => (total - paidAmount).clamp(0, total);
+  bool get isPacked => items.every((i) => i.packed);
 
-  PayState get payState {
-    if (paidAmount <= 0) return PayState.unpaid;
-    if (paidAmount >= total) return PayState.paid;
-    return PayState.partial;
+  int get daysAhead => AppDates.daysFromToday(packDate);
+
+  /// A reminder goes out one day before the packing date.
+  DateTime get reminderDate => DateTime(packDate.year, packDate.month, packDate.day - 1);
+
+  /// `Ordered 9:10 AM`, or `For Wed, 9 Dec` for later days.
+  String get whenText {
+    if (daysAhead <= 0) return 'Ordered ${AppDates.time(placedAt)}';
+    final base = 'For ${AppDates.dowDayMonth(packDate)}';
+    return daysAhead > 1 ? '$base · reminder ${AppDates.dowDayMonth(reminderDate)}' : base;
   }
 
-  /// Share of the total already received, 0.0 - 1.0.
-  double get paidFraction => total == 0 ? 0 : (paidAmount / total).clamp(0.0, 1.0);
-
-  String get itemsSummary => items.map((i) => i.shortText).join(', ');
-
-  bool get isOpen => status == OrderStatus.pending || status == OrderStatus.inProgress;
-
-  Order copyWith({
-    OrderStatus? status,
-    int? paidAmount,
-    List<String>? workerIds,
-    DateTime? assignedAt,
-    DateTime? startedAt,
-    DateTime? completedAt,
-    DateTime? cancelledAt,
-    String? cancelledBy,
-  }) =>
-      Order(
-        id: id,
-        customerId: customerId,
-        customerName: customerName,
-        items: items,
-        deliveryAt: deliveryAt,
-        placedAt: placedAt,
-        placedBy: placedBy,
-        location: location,
-        notes: notes,
-        status: status ?? this.status,
-        paidAmount: paidAmount ?? this.paidAmount,
-        workerIds: workerIds ?? this.workerIds,
-        assignedAt: assignedAt ?? this.assignedAt,
-        startedAt: startedAt ?? this.startedAt,
-        completedAt: completedAt ?? this.completedAt,
-        cancelledAt: cancelledAt ?? this.cancelledAt,
-        cancelledBy: cancelledBy ?? this.cancelledBy,
-      );
+  Order withItems(List<OrderItem> next) =>
+      Order(id: id, storeName: storeName, items: next, packDate: packDate, placedAt: placedAt);
 }
 
-/// Data collected by the Create order form.
-class NewOrderInput {
-  const NewOrderInput({
-    required this.customerId,
-    required this.customerName,
-    required this.customerPhone,
-    required this.items,
-    required this.deliveryAt,
-    required this.location,
-    required this.notes,
-    required this.placedBy,
-    this.isNewCustomer = false,
-  });
+/// A vegetable line entered on the New order screen.
+class NewItem {
+  const NewItem({required this.vegetable, required this.kg, this.workerId});
+  final String vegetable;
+  final double kg;
+  final String? workerId;
+}
 
-  final String? customerId;
-  final String customerName;
-  final String customerPhone;
-  final List<OrderItem> items;
-  final DateTime deliveryAt;
-  final String location;
-  final String notes;
-  final String placedBy;
-  final bool isNewCustomer;
+/// Totals for a past day, used by the Home chart and the monthly report.
+class DayTotal {
+  const DayTotal({required this.date, required this.orders, required this.kg});
+  final DateTime date;
+  final int orders;
+  final int kg;
+}
+
+/// A worker's totals for the earlier days of the current month.
+class WorkerTotal {
+  const WorkerTotal({required this.workerId, required this.done, required this.given, required this.kg});
+  final String workerId;
+  final int done;
+  final int given;
+  final int kg;
 }
