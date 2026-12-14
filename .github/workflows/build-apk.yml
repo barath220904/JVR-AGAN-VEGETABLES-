@@ -37,13 +37,13 @@ jobs:
       - name: Run tests
         run: flutter test
 
-      - name: Build testing APK
-        run: flutter build apk --debug
+      - name: Build demo APK
+        run: flutter build apk --release --dart-define=DEMO=true
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: JVR-Mandi-Testing-APK
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: JVR-Mandi-Demo-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 7

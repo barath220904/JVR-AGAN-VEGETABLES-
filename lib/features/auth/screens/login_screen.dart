@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/data/demo.dart';
 import '../../../core/data/dev_tools.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/theme/app_colors.dart';
@@ -162,6 +163,33 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
+        if (kDemo)
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: gapped([
+                const Text('Demo: sample data, no server', style: AppText.heading),
+                const Text('Tap a role to see the app as that person.', style: TextStyle(color: AppColors.muted)),
+                Row(children: [
+                  for (final d in demoLogins) ...[
+                    Expanded(
+                      child: AppButton(
+                        label: d.role,
+                        kind: ButtonKind.secondary,
+                        onPressed: auth.isBusy
+                            ? null
+                            : () async {
+                                final ok = await auth.login(phone: d.phone, password: d.secret);
+                                if (ok && context.mounted) context.go(Routes.home);
+                              },
+                      ),
+                    ),
+                    if (d != demoLogins.last) const SizedBox(width: 8),
+                  ],
+                ]),
+              ], gap: 10),
+            ),
+          ),
         GestureDetector(
           onLongPress: () {
             final dev = context.read<DevTools>();
