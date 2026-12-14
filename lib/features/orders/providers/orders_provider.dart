@@ -29,7 +29,10 @@ class OrdersProvider extends RepoNotifier {
   }
 
   Order? byId(String id) => orders.where((o) => o.id == id).firstOrNull;
-  Store? storeByName(String name) => stores.where((s) => s.name == name).firstOrNull;
+  Store? storeByName(String name) {
+    final key = name.trim().toLowerCase();
+    return stores.where((s) => s.name.trim().toLowerCase() == key).firstOrNull;
+  }
   Store? storeById(String id) => stores.where((s) => s.id == id).firstOrNull;
 
   List<Order> get today => orders.where((o) => o.daysAhead == 0).toList();

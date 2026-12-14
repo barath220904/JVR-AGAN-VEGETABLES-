@@ -37,7 +37,7 @@ class JvrMandiApp extends StatefulWidget {
   State<JvrMandiApp> createState() => _JvrMandiAppState();
 }
 
-class _JvrMandiAppState extends State<JvrMandiApp> {
+class _JvrMandiAppState extends State<JvrMandiApp> with WidgetsBindingObserver {
   late final bool _useMocks = widget.database != null;
   late final MockDatabase _db = widget.database ?? MockDatabase();
   late final ApiClient _api = ApiClient();
@@ -52,6 +52,10 @@ class _JvrMandiAppState extends State<JvrMandiApp> {
   );
   late final GoRouter _router = buildRouter(auth: _auth, initialLocation: widget.initialLocation);
   String? _loadedSession;
+  Timer? _poll;
+
+  /// How often to pick up changes made on other phones (packing, new orders, role changes).
+  static const _pollEvery = Duration(seconds: 20);
 
   @override
   void initState() {
@@ -59,11 +63,38 @@ class _JvrMandiAppState extends State<JvrMandiApp> {
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     AppClock.useRealTime = !_useMocks;
     _auth.addListener(_onAuthChanged);
+    _api.onSessionExpired = _auth.expireSession;
+    if (!_useMocks) {
+      WidgetsBinding.instance.addObserver(this);
+      _startPolling();
+    }
     if (_useMocks) {
       _settings.load();
       _orders.load();
       _finance.load();
       _workforce.load();
+    }
+  }
+
+  void _startPolling() {
+    _poll?.cancel();
+    _poll = Timer.periodic(_pollEvery, (_) => _syncNow());
+  }
+
+  Future<void> _syncNow() async {
+    if (!_auth.isLoggedIn) return;
+    await _auth.syncUser();
+    if (!_auth.isLoggedIn) return;
+    await Future.wait([_orders.refresh(), _workforce.refresh()]);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startPolling();
+      unawaited(_syncNow());
+    } else {
+      _poll?.cancel();
     }
   }
 
@@ -90,6 +121,8 @@ class _JvrMandiAppState extends State<JvrMandiApp> {
 
   @override
   void dispose() {
+    _poll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _auth.removeListener(_onAuthChanged);
     _router.dispose();
     _auth.dispose();

@@ -73,36 +73,44 @@ OrderItem _parseOrderItem(Map<String, dynamic> json) => OrderItem(
 class ApiAuthRepository implements AuthRepository {
   ApiAuthRepository(this.api);
   final ApiClient api;
-  static const _ownerPhone = String.fromEnvironment('OWNER_PHONE', defaultValue: '9876543210');
 
   @override
-  bool isOwnerPhone(String phone) => phone.replaceAll(RegExp(r'\D'), '') == _ownerPhone.replaceAll(RegExp(r'\D'), '');
-
-  @override
-  Future<AppUser> login({required String phone, required String password}) async {
-    final response = _map(await api.post('/auth/login', authenticated: false, body: {'phone': _digits(phone), 'password': password}));
-    api.token = response['token'] as String;
-    return _parseUser(_map(response['user']), api);
+  Future<PhoneStatus> checkPhone(String phone) async {
+    final response = _map(await api.post('/auth/check', authenticated: false, body: {'phone': _digits(phone)}));
+    return switch (response['status']) {
+      'owner_login' => PhoneStatus.ownerLogin,
+      'member' => PhoneStatus.member,
+      'set_pin' => PhoneStatus.setPin,
+      'disabled' => PhoneStatus.disabled,
+      _ => PhoneStatus.unknown,
+    };
   }
 
   @override
-  Future<AppUser> register({required String name, required String phone, required String password, String? warehouse}) async {
-    final owner = isOwnerPhone(phone);
-    final response = _map(await api.post(
-      owner ? '/auth/register-owner' : '/auth/register',
-      authenticated: false,
-      body: {
-        'name': name.trim(),
-        'phone': _digits(phone),
-        'password': password,
-        if (owner) 'warehouse': warehouse?.trim() ?? name.trim(),
-      },
-    ));
+  Future<AppUser> login({required String phone, required String password}) =>
+      _session('/auth/login', {'phone': _digits(phone), 'password': password});
+
+  @override
+  Future<AppUser> join({required String name, required String phone, required String pin}) =>
+      _session('/auth/register', {'name': name.trim(), 'phone': _digits(phone), 'pin': pin});
+
+  @override
+  Future<AppUser> setPin({required String phone, required String pin}) =>
+      _session('/auth/set-pin', {'phone': _digits(phone), 'pin': pin});
+
+  Future<AppUser> _session(String path, Map<String, Object?> body) async {
+    final response = _map(await api.post(path, authenticated: false, body: body));
     api.token = response['token'] as String;
     return _parseUser(_map(response['user']), api);
   }
 
   String _digits(String phone) => phone.replaceAll(RegExp(r'\D'), '');
+
+  @override
+  Future<AppUser?> currentUser() async {
+    if (api.token == null) return null;
+    return _parseUser(_map(await api.get('/auth/me')), api);
+  }
 
   @override
   Future<void> logout() async {
@@ -120,10 +128,17 @@ class ApiOrderRepository implements OrderRepository {
   @override
   Stream<void> get changes => const Stream<void>.empty();
 
+  /// Order number -> server id, remembered from the last list so cancelling needs no extra download.
+  final Map<String, String> _serverIds = {};
+
   @override
   Future<List<Order>> fetchOrders() async {
     if (api.role != 'worker') {
-      return [for (final row in _list(await api.get('/orders'))) _parseOrder(_map(row))];
+      final rows = _list(await api.get('/orders')).map(_map).toList();
+      _serverIds
+        ..clear()
+        ..addEntries([for (final r in rows) MapEntry(_id(r['number'] ?? r['id']), _id(r['id']))]);
+      return [for (final row in rows) _parseOrder(row)];
     }
     final tasks = _list(await api.get('/worker/tasks'));
     final grouped = <String, Order>{};
@@ -177,7 +192,7 @@ class ApiOrderRepository implements OrderRepository {
       final prior = orders.where((o) => !o.packDate.isBefore(monthStart) && o.packDate.isBefore(today))
           .expand((o) => o.items).where((i) => i.workerId == workerId).toList();
       return [WorkerTotal(workerId: workerId, given: prior.length, done: prior.where((i) => i.packed).length,
-          kg: prior.where((i) => i.packed).fold(0, (sum, item) => sum + item.kg).round())];
+          kg: prior.where((i) => i.packed).fold(0.0, (sum, item) => sum + item.kg).round())];
     }
     final rows = _list(await api.get('/stats/worker-totals'));
     return [for (final raw in rows) () {
@@ -210,10 +225,13 @@ class ApiOrderRepository implements OrderRepository {
 
   @override
   Future<void> cancelOrder(String orderId) async {
-    final rows = _list(await api.get('/orders'));
-    final row = rows.map(_map).where((r) => _id(r['number']) == orderId).firstOrNull;
-    if (row == null) throw const AppException('Order not found');
-    await api.delete('/orders/${row['id']}');
+    var serverId = _serverIds[orderId];
+    if (serverId == null) {
+      await fetchOrders();
+      serverId = _serverIds[orderId];
+    }
+    if (serverId == null) throw const AppException('Order not found');
+    await api.delete('/orders/$serverId');
   }
 }
 
@@ -243,6 +261,11 @@ class ApiWorkforceRepository implements WorkforceRepository {
   @override
   Future<void> removeWorker(String id) async {
     await api.delete('/workers/$id');
+  }
+
+  @override
+  Future<void> resetPin(String id) async {
+    await api.post('/workers/$id/reset-pin');
   }
 
   String _digits(String phone) => phone.replaceAll(RegExp(r'\D'), '');

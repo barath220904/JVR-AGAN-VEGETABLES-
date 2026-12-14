@@ -113,13 +113,15 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
                           boldSpan(workforce.nameOf(item.workerId) ?? 'Not chosen'),
                         ])),
                       ),
-                      AppButton(
-                        label: 'Change',
-                        kind: ButtonKind.secondary,
-                        small: true,
-                        fill: false,
-                        onPressed: () => setState(() => _editing = _editing == item.id ? null : item.id),
-                      ),
+                      // Once packed, the credit stays with whoever did the work.
+                      if (!item.packed)
+                        AppButton(
+                          label: 'Change',
+                          kind: ButtonKind.secondary,
+                          small: true,
+                          fill: false,
+                          onPressed: () => setState(() => _editing = _editing == item.id ? null : item.id),
+                        ),
                     ],
                   ),
                   if (_editing == item.id)

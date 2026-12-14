@@ -2,9 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/validators.dart';
 import '../../../core/widgets/widgets.dart';
 
-/// Green brand header with a rounded sheet below, used by Login and Create account.
+/// Green brand header with a rounded sheet below, used by the sign-in screen.
 class AuthScaffold extends StatelessWidget {
   const AuthScaffold({super.key, required this.children, this.compact = false});
 
@@ -68,11 +69,22 @@ class AuthScaffold extends StatelessWidget {
 
 /// Password field with a show/hide eye.
 class PasswordField extends StatefulWidget {
-  const PasswordField({super.key, required this.label, required this.controller, this.onSubmitted});
+  const PasswordField({
+    super.key,
+    required this.label,
+    required this.controller,
+    this.onSubmitted,
+    this.validator = Validators.password,
+    this.keyboardType,
+    this.action = TextInputAction.done,
+  });
 
   final String label;
   final TextEditingController controller;
   final VoidCallback? onSubmitted;
+  final String? Function(String?) validator;
+  final TextInputType? keyboardType;
+  final TextInputAction action;
 
   @override
   State<PasswordField> createState() => _PasswordFieldState();
@@ -88,13 +100,12 @@ class _PasswordFieldState extends State<PasswordField> {
       controller: widget.controller,
       prefixIcon: AppIcons.lock,
       obscureText: _hidden,
-      validator: (v) => (v == null || v.isEmpty)
-          ? 'Please enter the password'
-          : (v.length < 6 ? 'Password must be at least 6 characters' : null),
-      textInputAction: TextInputAction.done,
+      validator: widget.validator,
+      keyboardType: widget.keyboardType,
+      textInputAction: widget.action,
       onSubmitted: (_) => widget.onSubmitted?.call(),
       suffix: IconButton(
-        tooltip: _hidden ? 'Show password' : 'Hide password',
+        tooltip: _hidden ? 'Show' : 'Hide',
         visualDensity: VisualDensity.compact,
         onPressed: () => setState(() => _hidden = !_hidden),
         icon: AppIcon(AppIcons.eye, size: 20, color: _hidden ? AppColors.muted : AppColors.emerald),

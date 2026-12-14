@@ -131,10 +131,6 @@ class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const FieldLabel('App language'),
-                  const SizedBox(height: 6),
-                  SegmentedTabs<AppLanguage>(values: AppLanguage.values, labelOf: (l) => l.label, selected: _language, onChanged: (l) => setState(() => _language = l)),
-                  const SizedBox(height: 14),
                   const SummaryRow('Currency', 'Indian Rupee (₹)', bold: true),
                   const SizedBox(height: 14),
                   const SummaryRow('Financial year', 'Apr to Mar', bold: true),

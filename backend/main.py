@@ -5,26 +5,46 @@ import os
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 import jwt
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, status
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field, field_validator
 from pwdlib import PasswordHash
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy import event, text
 from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
+# India has no daylight saving, so a fixed offset avoids needing the tz database (missing on Windows).
+IST = timezone(timedelta(hours=5, minutes=30), "IST")
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./mandi.db")
 JWT_SECRET = os.getenv("JWT_SECRET")
 if not JWT_SECRET:
     raise RuntimeError("Set JWT_SECRET to a long random value before starting the API")
+if len(JWT_SECRET) < 32 or JWT_SECRET.startswith("replace-with"):
+    raise RuntimeError("JWT_SECRET must be a private random value of at least 32 characters")
 JWT_ALGORITHM = "HS256"
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
+
+
+if DATABASE_URL.startswith("sqlite"):
+    @event.listens_for(engine, "connect")
+    def sqlite_pragmas(connection, _record):
+        cursor = connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")   # SQLite ignores foreign keys unless asked
+        cursor.execute("PRAGMA journal_mode=WAL")  # readers do not block the writer
+        cursor.execute("PRAGMA busy_timeout=5000")
+        cursor.close()
+
+
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 password_hash = PasswordHash.recommended()
 bearer = HTTPBearer()
-app = FastAPI(title="JVR Mandi Orders API", version="1.0.0")
+# The interactive API docs list every route, so they stay off unless ENABLE_DOCS=1 (development only).
+_docs = os.getenv("ENABLE_DOCS") == "1"
+app = FastAPI(title="JVR Mandi Orders API", version="1.0.0",
+              docs_url="/docs" if _docs else None, redoc_url=None, openapi_url="/openapi.json" if _docs else None)
 router = APIRouter(prefix="/api/v1")
 
 
@@ -36,7 +56,7 @@ class User(Base):
     __tablename__ = "users"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
-    phone: Mapped[str] = mapped_column(String(32), unique=True)
+    phone: Mapped[str] = mapped_column(String(48), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(String(12))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -138,6 +158,52 @@ class BackupRecordModel(Base):
 Base.metadata.create_all(engine)
 
 
+def ensure_owner() -> None:
+    """The owner is defined by OWNER_PHONE and OWNER_PASSWORD in the server settings, not by anything typed in the app."""
+    phone, password = os.getenv("OWNER_PHONE", "").strip(), os.getenv("OWNER_PASSWORD", "")
+    if not (phone.isdigit() and len(phone) == 10) or len(password) < 8:
+        raise RuntimeError("Set OWNER_PHONE (10 digits) and OWNER_PASSWORD (at least 8 characters) before starting the API")
+    name = os.getenv("OWNER_NAME", "Owner").strip() or "Owner"
+    with SessionLocal() as db:
+        user = db.scalar(select(User).where(User.phone == phone))
+        if user is None:
+            user = User(name=name, phone=phone, password_hash=password_hash.hash(password), role="owner")
+            db.add(user)
+        else:
+            if user.role != "owner" and db.scalar(select(Worker.id).where(Worker.user_id == user.id)) is not None:
+                raise RuntimeError("OWNER_PHONE already belongs to a worker. Remove that worker first or choose another number")
+            user.role, user.active = "owner", True
+            if not user.password_hash or not password_hash.verify(password, user.password_hash):
+                user.password_hash = password_hash.hash(password)
+        db.flush()
+        # Only one owner: if OWNER_PHONE was changed, the old owner account stops working.
+        for other in db.scalars(select(User).where(User.role == "owner", User.id != user.id)).all():
+            other.active = False
+            other.role = "worker"
+        profile = db.get(BusinessProfileRecord, 1)
+        if profile is None:
+            db.add(BusinessProfileRecord(id=1, name="JVR Agan Vegetables", owner_name=user.name))
+        db.commit()
+
+
+ensure_owner()
+
+# create_all never changes a table that already exists, so indexes are added separately.
+EXTRA_INDEXES = [
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_stores_name_ci ON stores (lower(name))",
+    "CREATE INDEX IF NOT EXISTS ix_orders_pack_date ON orders (pack_date)",
+    "CREATE INDEX IF NOT EXISTS ix_orders_store_id ON orders (store_id)",
+    "CREATE INDEX IF NOT EXISTS ix_order_items_order_id ON order_items (order_id)",
+    "CREATE INDEX IF NOT EXISTS ix_order_items_worker_id ON order_items (worker_id)",
+]
+for statement in EXTRA_INDEXES:
+    try:
+        with engine.begin() as connection:
+            connection.execute(text(statement))
+    except Exception as exc:  # for example two stores that differ only by case in old data
+        print(f"Skipped index ({exc.__class__.__name__}): {statement}")
+
+
 def get_db():
     with SessionLocal() as db:
         yield db
@@ -148,13 +214,22 @@ Db = Annotated[Session, Depends(get_db)]
 
 class Login(BaseModel):
     phone: str = Field(pattern=r"^\d{10}$")
-    password: str = Field(min_length=1)
+    password: str = ""
+
+
+class SetPin(BaseModel):
+    phone: str = Field(pattern=r"^\d{10}$")
+    pin: str = Field(pattern=r"^\d{4,6}$")
+
+
+class PhoneCheck(BaseModel):
+    phone: str = Field(pattern=r"^\d{10}$")
 
 
 class WorkerRegistration(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     phone: str = Field(pattern=r"^\d{10}$")
-    password: str = Field(min_length=8)
+    pin: str = Field(pattern=r"^\d{4,6}$")
 
     @field_validator("name")
     @classmethod
@@ -179,21 +254,6 @@ class WorkerInput(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("Name cannot be blank")
-        return value
-
-
-class OwnerRegistration(BaseModel):
-    name: str = Field(min_length=1, max_length=100)
-    phone: str = Field(pattern=r"^\d{10}$")
-    password: str = Field(min_length=8)
-    warehouse: str = Field(min_length=1, max_length=120)
-
-    @field_validator("name", "warehouse")
-    @classmethod
-    def clean_required_text(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("This field cannot be blank")
         return value
 
 
@@ -241,7 +301,7 @@ class BackupInput(BaseModel):
 
 class NewItem(BaseModel):
     vegetable: str = Field(min_length=1, max_length=100)
-    kg: float = Field(gt=0, allow_inf_nan=False)
+    kg: float = Field(gt=0, le=100000, allow_inf_nan=False)
     worker_id: int | None = None
 
     @field_validator("vegetable")
@@ -319,65 +379,117 @@ def iso_datetime(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat()
 
 
-@router.post("/auth/login")
-def login(payload: Login, db: Db):
-    user = db.scalar(select(User).where(User.phone == payload.phone, User.active.is_(True)))
-    if user is None or not password_hash.verify(payload.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Invalid phone or password")
+HITS: dict[str, list[datetime]] = {}
+
+
+def too_many(key: str, limit: int, window: timedelta, record: bool = True) -> bool:
+    """In-memory sliding window (resets on restart; use a shared store if you run several servers)."""
+    now = datetime.now(timezone.utc)
+    recent = [t for t in HITS.get(key, []) if now - t < window]
+    if len(recent) >= limit:
+        HITS[key] = recent
+        return True
+    if record:
+        recent.append(now)
+    HITS[key] = recent
+    if len(HITS) > 10000:  # keep memory bounded
+        for k in [k for k, v in HITS.items() if not v or now - v[-1] > timedelta(hours=1)]:
+            HITS.pop(k, None)
+    return False
+
+
+def client_ip(request: Request) -> str:
+    # Behind a proxy, start uvicorn with --proxy-headers so this is the real client address.
+    return request.client.host if request.client else "unknown"
+
+
+def throttle(request: Request, action: str, limit: int, window: timedelta) -> None:
+    if too_many(f"{action}:{client_ip(request)}", limit, window):
+        raise HTTPException(status_code=429, detail="Too many requests. Try again in a few minutes.")
+
+
+def owner_phone() -> str:
+    return os.getenv("OWNER_PHONE", "").strip()
+
+
+def session_for(user: User, db: Session) -> dict:
     token = jwt.encode({"sub": str(user.id), "jti": str(uuid4()), "exp": datetime.now(timezone.utc) + timedelta(hours=12)}, JWT_SECRET, algorithm=JWT_ALGORITHM)
     worker = db.scalar(select(Worker).where(Worker.user_id == user.id))
     return {"token": token, "user": {"id": user.id, "name": user.name, "phone": user.phone,
                                       "role": user.role, "worker_id": worker.id if worker else None}}
 
 
-@router.get("/auth/setup-status")
-def setup_status(db: Db):
-    owner_exists = db.scalar(select(User.id).where(User.role == "owner", User.active.is_(True))) is not None
-    return {"owner_registered": owner_exists, "owner_phone": os.getenv("OWNER_PHONE", "")}
+@router.post("/auth/check")
+def check_phone(payload: PhoneCheck, db: Db, request: Request):
+    throttle(request, "check", 30, timedelta(minutes=1))
+    """Tells the app what to ask next. The owner number lives only in the server's OWNER_PHONE setting."""
+    if payload.phone == owner_phone():
+        return {"status": "owner_login"}
+    user = db.scalar(select(User).where(User.phone == payload.phone))
+    if user is None and db.scalar(select(Worker.id).where(Worker.phone == payload.phone)) is None:
+        return {"status": "unknown"}
+    if user is None or not user.active:
+        return {"status": "disabled"}
+    return {"status": "member" if user.password_hash else "set_pin"}
 
 
-@router.post("/auth/register-owner", status_code=status.HTTP_201_CREATED)
-def register_owner(payload: OwnerRegistration, db: Db):
-    if db.scalar(select(User.id).where(User.role == "owner", User.active.is_(True))) is not None:
-        raise HTTPException(status_code=409, detail="Owner account is already set up")
-    allowed_phone = os.getenv("OWNER_PHONE")
-    if not allowed_phone or payload.phone != allowed_phone:
-        raise HTTPException(status_code=403, detail="This mobile number is not approved for owner setup")
-    if db.scalar(select(User.id).where(User.phone == payload.phone)):
-        raise HTTPException(status_code=409, detail="This number already has an account")
-    owner = User(name=payload.name.strip(), phone=payload.phone, password_hash=password_hash.hash(payload.password), role="owner")
-    db.add(owner)
-    db.flush()
-    profile = db.get(BusinessProfileRecord, 1)
-    if profile is None:
-        profile = BusinessProfileRecord(id=1, name=payload.warehouse.strip(), owner_name=payload.name.strip())
-        db.add(profile)
-    else:
-        profile.name = payload.warehouse.strip()
-        profile.owner_name = payload.name.strip()
+@router.post("/auth/login")
+def login(payload: Login, db: Db, request: Request):
+    ip = client_ip(request)
+    # Wrong passwords are counted per phone and address (so a stranger cannot lock the owner out)
+    # and per phone overall (so a spread-out guessing attack still stops).
+    if too_many(f"fail:{payload.phone}:{ip}", 5, timedelta(minutes=5), record=False) or \
+            too_many(f"fail:{payload.phone}", 30, timedelta(minutes=30), record=False):
+        raise HTTPException(status_code=429, detail="Too many wrong attempts. Try again in a few minutes.")
+    throttle(request, "login", 60, timedelta(minutes=1))
+    user = db.scalar(select(User).where(User.phone == payload.phone, User.active.is_(True)))
+    if user is None:
+        raise HTTPException(status_code=401, detail="This number is not registered. Join first.")
+    if not user.password_hash:
+        raise HTTPException(status_code=409, detail="Set your PIN first")
+    if not payload.password or not password_hash.verify(payload.password, user.password_hash):
+        too_many(f"fail:{payload.phone}:{ip}", 5, timedelta(minutes=5))
+        too_many(f"fail:{payload.phone}", 30, timedelta(minutes=30))
+        raise HTTPException(status_code=401, detail="Wrong password" if user.role == "owner" else "Wrong PIN")
+    HITS.pop(f"fail:{payload.phone}:{ip}", None)
+    return session_for(user, db)
+
+
+@router.post("/auth/set-pin")
+def set_pin(payload: SetPin, db: Db, request: Request):
+    """First sign-in for accounts the owner created: the person chooses their own PIN. Not allowed once a PIN exists."""
+    throttle(request, "set-pin", 10, timedelta(hours=1))
+    user = db.scalar(select(User).where(User.phone == payload.phone, User.active.is_(True)))
+    if user is None or user.role == "owner":
+        raise HTTPException(status_code=404, detail="This number is not registered. Join first.")
+    if user.password_hash:
+        raise HTTPException(status_code=409, detail="A PIN is already set. Ask the owner to reset it.")
+    user.password_hash = password_hash.hash(payload.pin)
     db.commit()
-    db.refresh(owner)
-    token = jwt.encode({"sub": str(owner.id), "jti": str(uuid4()), "exp": datetime.now(timezone.utc) + timedelta(hours=12)}, JWT_SECRET, algorithm=JWT_ALGORITHM)
-    return {"token": token, "user": {"id": owner.id, "name": owner.name, "phone": owner.phone, "role": owner.role, "worker_id": None}}
+    return session_for(user, db)
 
 
 @router.post("/auth/register", status_code=status.HTTP_201_CREATED)
-def register_worker(payload: WorkerRegistration, db: Db):
-    if os.getenv("OWNER_PHONE") and payload.phone == os.getenv("OWNER_PHONE"):
+def register_worker(payload: WorkerRegistration, db: Db, request: Request):
+    throttle(request, "join", 10, timedelta(hours=1))
+    """Anyone whose number is not the owner's joins as a worker with a PIN they choose; the owner can promote them later."""
+    if payload.phone == owner_phone():
         raise HTTPException(status_code=409, detail="This number is reserved for the owner account")
     if db.scalar(select(User).where(User.phone == payload.phone)) or db.scalar(select(Worker).where(Worker.phone == payload.phone)):
-        raise HTTPException(status_code=409, detail="This number already has an account")
+        raise HTTPException(status_code=409, detail="This number has already joined. Please sign in.")
     worker = Worker(name=payload.name.strip(), phone=payload.phone, can_login=True, on_duty=True)
     db.add(worker)
     db.flush()
-    user = User(name=worker.name, phone=payload.phone, password_hash=password_hash.hash(payload.password), role="worker")
+    user = User(name=worker.name, phone=payload.phone, password_hash=password_hash.hash(payload.pin), role="worker")
     db.add(user)
     db.flush()
     worker.user_id = user.id
-    db.commit()
-    token = jwt.encode({"sub": str(user.id), "jti": str(uuid4()), "exp": datetime.now(timezone.utc) + timedelta(hours=12)}, JWT_SECRET, algorithm=JWT_ALGORITHM)
-    return {"token": token, "user": {"id": user.id, "name": user.name, "phone": user.phone,
-                                      "role": user.role, "worker_id": worker.id}}
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This number has already joined. Please sign in.")
+    return session_for(user, db)
 
 
 @router.get("/auth/me")
@@ -393,6 +505,9 @@ def logout(credentials: Annotated[HTTPAuthorizationCredentials, Depends(bearer)]
     jti = data.get("jti")
     if jti:
         db.merge(RevokedToken(jti=jti, expires_at=datetime.fromtimestamp(data["exp"], timezone.utc)))
+        # Tokens past their expiry are rejected anyway, so their revocation rows can go.
+        for stale in db.scalars(select(RevokedToken).where(RevokedToken.expires_at < datetime.now(timezone.utc))).all():
+            db.delete(stale)
         db.commit()
 
 
@@ -426,8 +541,11 @@ def get_order(order_id: int, db: Db, user: StaffUser):
 
 @router.post("/orders", status_code=status.HTTP_201_CREATED)
 def create_order(payload: NewOrder, db: Db, user: StaffUser):
-    if payload.pack_date < datetime.now(ZoneInfo("Asia/Kolkata")).date():
+    today = datetime.now(IST).date()
+    if payload.pack_date < today:
         raise HTTPException(status_code=422, detail="Pack date cannot be in the past")
+    if payload.pack_date > today + timedelta(days=366):
+        raise HTTPException(status_code=422, detail="Pack date is too far ahead")
     names = [item.vegetable.casefold() for item in payload.items]
     if len(names) != len(set(names)):
         raise HTTPException(status_code=422, detail="Vegetables must be unique within an order")
@@ -442,11 +560,24 @@ def create_order(payload: NewOrder, db: Db, user: StaffUser):
         store = Store(name=payload.store_name)
         db.add(store)
         db.flush()
-    number = (db.scalar(select(Order.number).order_by(Order.number.desc()).limit(1)) or 2484) + 1
-    order = Order(number=number, store_id=store.id, pack_date=payload.pack_date, created_by=user.id,
-                  items=[OrderItem(vegetable=i.vegetable, kg=i.kg, worker_id=i.worker_id, packed=False) for i in payload.items])
-    db.add(order)
-    db.commit()
+    for attempt in range(5):
+        number = (db.scalar(select(Order.number).order_by(Order.number.desc()).limit(1)) or 2484) + 1
+        order = Order(number=number, store_id=store.id, pack_date=payload.pack_date, created_by=user.id,
+                      items=[OrderItem(vegetable=i.vegetable, kg=i.kg, worker_id=i.worker_id, packed=False) for i in payload.items])
+        db.add(order)
+        try:
+            db.commit()
+            break
+        except IntegrityError:
+            # Another phone took this order number first, or the store was just added: try again.
+            db.rollback()
+            store = db.scalar(select(Store).where(func.lower(Store.name) == key))
+            if store is None:
+                store = Store(name=payload.store_name)
+                db.add(store)
+                db.flush()
+            if attempt == 4:
+                raise HTTPException(status_code=409, detail="Could not save the order. Please try again.")
     db.refresh(order)
     return order_json(order)
 
@@ -456,6 +587,8 @@ def assign_worker(item_id: int, payload: WorkerAssignment, db: Db, user: StaffUs
     item = db.get(OrderItem, item_id)
     if item is None or db.get(Order, item.order_id).cancelled_at is not None:
         raise HTTPException(status_code=404, detail="Order item not found")
+    if item.packed:
+        raise HTTPException(status_code=409, detail="This item is already packed, so its worker cannot change")
     if payload.worker_id is not None:
         worker = db.get(Worker, payload.worker_id)
         if worker is None or not worker.on_duty or worker.is_manager:
@@ -651,10 +784,7 @@ def sync_worker_login(db: Session, worker: Worker, role: str) -> None:
             worker.user_id = user.id
         return
     if user is None:
-        initial = os.getenv("WORKER_INITIAL_PASSWORD")
-        if not initial:
-            raise HTTPException(status_code=500, detail="WORKER_INITIAL_PASSWORD must be configured to enable worker logins")
-        user = User(name=worker.name, phone=worker.phone, password_hash=password_hash.hash(initial), role=role)
+        user = User(name=worker.name, phone=worker.phone, password_hash="", role=role)
         db.add(user)
         db.flush()
     else:
@@ -672,6 +802,8 @@ def list_workers(db: Db, user: StaffUser):
 
 @router.post("/workers", status_code=status.HTTP_201_CREATED)
 def create_worker(payload: WorkerInput, db: Db, user: OwnerUser):
+    if payload.phone == owner_phone():
+        raise HTTPException(status_code=409, detail="This number is reserved for the owner account")
     if db.scalar(select(Worker).where(Worker.phone == payload.phone)) or db.scalar(select(User).where(User.phone == payload.phone)):
         raise HTTPException(status_code=409, detail="This mobile number is already in use")
     worker = Worker(name=payload.name.strip(), phone=payload.phone, work_role=payload.work_role,
@@ -689,6 +821,13 @@ def update_worker(worker_id: int, payload: WorkerInput, db: Db, user: OwnerUser)
     worker = db.get(Worker, worker_id)
     if worker is None:
         raise HTTPException(status_code=404, detail="Worker not found")
+    if payload.phone == owner_phone():
+        raise HTTPException(status_code=409, detail="This number is reserved for the owner account")
+    if payload.is_manager and not worker.is_manager:
+        open_item = db.scalar(select(OrderItem.id).join(Order).where(
+            OrderItem.worker_id == worker_id, OrderItem.packed.is_(False), Order.cancelled_at.is_(None)).limit(1))
+        if open_item is not None:
+            raise HTTPException(status_code=409, detail="Give their unpacked items to another worker before making them a manager")
     duplicate = db.scalar(select(Worker).where(Worker.phone == payload.phone, Worker.id != worker_id))
     duplicate_user = db.scalar(select(User).where(User.phone == payload.phone, User.id != worker.user_id))
     if duplicate or duplicate_user:
@@ -717,27 +856,21 @@ def delete_worker(worker_id: int, db: Db, user: OwnerUser):
             # Keep the account row for historical created_by/packed_by foreign keys.
             account.active = False
             account.role = "worker"
-            account.phone = f"removed-{uuid4()}"
+            account.phone = f"removed-{uuid4().hex}"
     db.delete(worker)
     db.commit()
 
 
-class PasswordReset(BaseModel):
-    password: str = Field(min_length=8)
-
-
-@router.post("/workers/{worker_id}/reset-password")
-def reset_worker_password(worker_id: int, payload: PasswordReset, db: Db, user: OwnerUser):
+@router.post("/workers/{worker_id}/reset-pin")
+def reset_worker_pin(worker_id: int, db: Db, user: OwnerUser):
+    """Forgot PIN: clears it so the person chooses a new one the next time they sign in."""
     worker = db.get(Worker, worker_id)
-    if worker is None or not worker.can_login or worker.user_id is None:
-        raise HTTPException(status_code=404, detail="Worker login is not enabled")
-    account = db.get(User, worker.user_id)
-    if account is None:
-        raise HTTPException(status_code=404, detail="Worker login is not enabled")
-    account.password_hash = password_hash.hash(payload.password)
-    account.active = True
+    account = db.get(User, worker.user_id) if worker is not None and worker.user_id else None
+    if account is None or account.role == "owner":
+        raise HTTPException(status_code=404, detail="This person has no login")
+    account.password_hash = ""
     db.commit()
-    return {"message": "Worker password reset"}
+    return {"message": "PIN cleared"}
 
 
 def get_linked_worker(user: User, db: Session) -> Worker:
@@ -750,7 +883,8 @@ def get_linked_worker(user: User, db: Session) -> Worker:
 @router.get("/worker/tasks")
 def worker_tasks(db: Db, user: CurrentUser):
     worker = get_linked_worker(user, db)
-    orders = db.scalars(select(Order).where(Order.cancelled_at.is_(None)).order_by(Order.pack_date, Order.number)).all()
+    orders = db.scalars(select(Order).where(Order.cancelled_at.is_(None), Order.items.any(OrderItem.worker_id == worker.id))
+                        .order_by(Order.pack_date, Order.number)).all()
     name_by_id = {w.id: w.name for w in db.scalars(select(Worker)).all()}
     return [{"id": str(item.id), "order_id": str(order.id), "order_number": str(order.number),
              "store_name": order.store.name, "pack_date": order.pack_date.isoformat(), "placed_at": iso_datetime(order.placed_at),
@@ -785,7 +919,7 @@ def complete_worker_task(item_id: int, db: Db, user: CurrentUser):
     order = db.get(Order, item.order_id)
     if order is None or order.cancelled_at is not None:
         raise HTTPException(status_code=404, detail="Task not found")
-    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    today = datetime.now(IST).date()
     if order.pack_date > today:
         raise HTTPException(status_code=409, detail="Upcoming tasks cannot be completed yet")
     if not item.packed:
@@ -799,8 +933,9 @@ def complete_worker_task(item_id: int, db: Db, user: CurrentUser):
 @router.get("/worker/notifications")
 def worker_notifications(db: Db, user: CurrentUser):
     worker = get_linked_worker(user, db)
-    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
-    orders = db.scalars(select(Order).where(Order.cancelled_at.is_(None)).order_by(Order.pack_date)).all()
+    today = datetime.now(IST).date()
+    orders = db.scalars(select(Order).where(Order.cancelled_at.is_(None), Order.items.any(OrderItem.worker_id == worker.id))
+                        .order_by(Order.pack_date)).all()
     rows = []
     for order in orders:
         for item in order.items:
@@ -821,7 +956,7 @@ def worker_notifications(db: Db, user: CurrentUser):
 @router.get("/worker/profile")
 def worker_profile(db: Db, user: CurrentUser):
     worker = get_linked_worker(user, db)
-    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    today = datetime.now(IST).date()
     start = today.replace(day=1)
     month_orders = db.scalars(select(Order).where(Order.cancelled_at.is_(None), Order.pack_date >= start, Order.pack_date <= today)).all()
     tasks = [item for order in month_orders for item in order.items if item.worker_id == worker.id]
@@ -885,14 +1020,14 @@ def build_report(orders: list[Order], workers: list[Worker], daily: bool, start:
 
 @router.get("/reports/day")
 def daily_report(db: Db, user: StaffUser):
-    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    today = datetime.now(IST).date()
     orders, workers = report_data(db, today, today)
     return build_report(orders, workers, daily=True, start=today, end=today)
 
 
 @router.get("/reports/month")
 def monthly_report(db: Db, user: StaffUser, month: str | None = None):
-    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    today = datetime.now(IST).date()
     try:
         year, month_number = (int(part) for part in (month or today.strftime("%Y-%m")).split("-"))
         first = date(year, month_number, 1)
@@ -906,7 +1041,7 @@ def monthly_report(db: Db, user: StaffUser, month: str | None = None):
 
 
 def parse_month(month: str | None) -> tuple[date, date, date]:
-    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    today = datetime.now(IST).date()
     try:
         year, month_number = (int(part) for part in (month or today.strftime("%Y-%m")).split("-"))
         first = date(year, month_number, 1)

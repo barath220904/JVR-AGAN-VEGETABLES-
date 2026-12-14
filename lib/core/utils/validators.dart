@@ -17,7 +17,14 @@ abstract final class Validators {
 
   static String? password(String? v) {
     if (v == null || v.isEmpty) return 'Please enter the password';
-    if (v.length < 6) return 'Password must be at least 6 characters';
+    if (v.length < 8) return 'Password must be at least 8 characters';
+    return null;
+  }
+
+  /// A PIN is 4 to 6 digits.
+  static String? pin(String? v) {
+    if (v == null || v.isEmpty) return 'Please enter your PIN';
+    if (!RegExp(r'^\d{4,6}$').hasMatch(v)) return 'PIN must be 4 to 6 digits';
     return null;
   }
 

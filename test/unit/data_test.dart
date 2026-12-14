@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jvr_mandi_app/core/data/app_exception.dart';
 import 'package:jvr_mandi_app/core/data/mock/mock_database.dart';
 import 'package:jvr_mandi_app/core/data/mock/mock_repositories.dart';
+import 'package:jvr_mandi_app/features/auth/data/auth_repository.dart';
 import 'package:jvr_mandi_app/features/auth/models/app_user.dart';
 import 'package:jvr_mandi_app/features/finance/providers/finance_provider.dart';
 import 'package:jvr_mandi_app/features/orders/providers/orders_provider.dart';
@@ -50,21 +51,39 @@ void main() {
     expect(finance.statement('s1').map((e) => e.balance), [22600, 28600, 10000, 30000]);
   });
 
-  test('sign in takes the role from the account', () async {
+  test('sign in takes the role from the account: password for the owner, PIN for the rest', () async {
     final auth = MockAuthRepository(db);
-    Future<UserRole> role(String phone) async => (await auth.login(phone: phone, password: 'mandi1234')).role;
-    expect(await role('9876543210'), UserRole.owner);
-    expect(await role('98402 33445'), UserRole.manager);
-    expect(await role('99444 55210'), UserRole.worker);
-    expect(() => auth.login(phone: '90000 00000', password: 'mandi1234'), throwsA(isA<AuthException>()));
+    expect(await auth.checkPhone('9876543210'), PhoneStatus.ownerLogin);
+    expect(await auth.checkPhone('98402 33445'), PhoneStatus.member);
+    expect(await auth.checkPhone('90000 00000'), PhoneStatus.unknown);
+    expect((await auth.login(phone: '9876543210', password: 'mandi1234')).role, UserRole.owner);
+    expect((await auth.login(phone: '98402 33445', password: '1234')).role, UserRole.manager);
+    expect((await auth.login(phone: '99444 55210', password: '1234')).role, UserRole.worker);
+    expect(() => auth.login(phone: '9876543210', password: 'wrong'), throwsA(isA<AuthException>()));
+    expect(() => auth.login(phone: '99444 55210', password: '9999'), throwsA(isA<AuthException>()));
+    expect(() => auth.login(phone: '90000 00000', password: '1234'), throwsA(isA<AuthException>()));
   });
 
-  test('a new account starts as a worker and cannot be created twice', () async {
+  test('a new number joins as a worker with a PIN and cannot join twice', () async {
     final auth = MockAuthRepository(db);
-    final user = await auth.register(name: 'Ravi', phone: '9944412345', password: 'secret1');
+    final user = await auth.join(name: 'Ravi', phone: '9944412345', pin: '4321');
     expect(user.role, UserRole.worker);
-    expect((await auth.login(phone: '99444 12345', password: 'secret1')).name, 'Ravi');
-    expect(() => auth.register(name: 'Ravi', phone: '99444 12345', password: 'secret1'), throwsA(isA<AuthException>()));
+    expect((await auth.login(phone: '99444 12345', password: '4321')).name, 'Ravi');
+    expect(() => auth.login(phone: '99444 12345', password: '1111'), throwsA(isA<AuthException>()));
+    expect(() => auth.join(name: 'Ravi', phone: '99444 12345', pin: '4321'), throwsA(isA<AuthException>()));
+    expect(() => auth.join(name: 'Fake', phone: '9876543210', pin: '4321'), throwsA(isA<AuthException>()));
+  });
+
+  test('a cleared PIN is chosen again at the next sign-in', () async {
+    final auth = MockAuthRepository(db);
+    final workforce = MockWorkforceRepository(db);
+    await workforce.resetPin('w2');
+    expect(await auth.checkPhone('99444 55210'), PhoneStatus.setPin);
+    expect(() => auth.login(phone: '99444 55210', password: '1234'), throwsA(isA<AuthException>()));
+    await auth.setPin(phone: '99444 55210', pin: '8080');
+    expect(await auth.checkPhone('99444 55210'), PhoneStatus.member);
+    expect((await auth.login(phone: '99444 55210', password: '8080')).role, UserRole.worker);
+    expect(() => auth.setPin(phone: '99444 55210', pin: '1111'), throwsA(isA<AuthException>()));
   });
 
   test('a worker with unpacked items cannot be removed', () async {

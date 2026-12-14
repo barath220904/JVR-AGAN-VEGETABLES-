@@ -26,6 +26,8 @@ class WorkforceProvider extends RepoNotifier {
     await refresh();
   }
 
+  Future<void> resetPin(String id) => _repo.resetPin(id);
+
   Future<void> remove(String id) async {
     await _repo.removeWorker(id);
     await refresh();

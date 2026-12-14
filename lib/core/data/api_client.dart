@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
+
 import 'app_exception.dart';
 
 /// Small JSON client shared by the feature repositories.
@@ -20,6 +22,9 @@ class ApiClient {
   bool offline = false;
   Future<String>? _refreshing;
 
+  /// Called when the server no longer accepts the session, so the app can return to sign-in.
+  void Function()? onSessionExpired;
+
   Future<dynamic> get(String path, {Map<String, String>? query}) => request('GET', path, query: query);
 
   Future<dynamic> post(String path, {Object? body, bool authenticated = true}) =>
@@ -36,16 +41,18 @@ class ApiClient {
     try {
       if (offline) throw const NetworkException();
       final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
-      final request = await _http.openUrl(method, uri).timeout(const Duration(seconds: 15));
-      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      // Tokens and passwords must never travel in clear text from a release build.
+      if (kReleaseMode && uri.scheme != 'https') throw const NetworkException('Release builds need an https API_BASE_URL.');
+      final httpRequest = await _http.openUrl(method, uri).timeout(const Duration(seconds: 15));
+      httpRequest.headers.set(HttpHeaders.acceptHeader, 'application/json');
       if (body != null) {
-        request.headers.contentType = ContentType.json;
-        request.write(jsonEncode(body));
+        httpRequest.headers.contentType = ContentType.json;
+        httpRequest.write(jsonEncode(body));
       }
       if (authenticated && token != null) {
-        request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+        httpRequest.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
       }
-      final response = await request.close().timeout(const Duration(seconds: 20));
+      final response = await httpRequest.close().timeout(const Duration(seconds: 20));
       final raw = await utf8.decoder.bind(response).join();
       final data = raw.trim().isEmpty ? null : jsonDecode(raw);
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -54,13 +61,19 @@ class ApiClient {
           if (authenticated && allowRefresh && token != null && path != '/auth/refresh' && path != '/auth/logout') {
             try {
               token = await _refreshSession();
-              return request(method, path, body: body, query: query, authenticated: authenticated, allowRefresh: false);
+              return await request(method, path, body: body, query: query, authenticated: authenticated, allowRefresh: false);
             } on AuthException {
               clearSession();
+              onSessionExpired?.call();
               throw AuthException('Your session expired. Please sign in again.');
             }
           }
           throw AuthException(message);
+        }
+        if (response.statusCode == 403 && authenticated && token != null && message == 'Account is not active') {
+          clearSession();
+          onSessionExpired?.call();
+          throw AuthException('Your login was turned off. Ask the owner.');
         }
         if (response.statusCode >= 500) throw AppException(message);
         throw AppException(message);

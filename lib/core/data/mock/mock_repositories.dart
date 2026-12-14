@@ -24,52 +24,65 @@ class MockAuthRepository implements AuthRepository {
   MockAuthRepository(this.db);
   final MockDatabase db;
 
+  bool _isOwner(String digits) => digits == MockDatabase.ownerPhone;
+
   @override
-  bool isOwnerPhone(String phone) => _digits(phone) == MockDatabase.ownerPhone;
+  Future<AppUser?> currentUser() async => null;
 
   @override
   Future<void> logout() async {}
-
-  String _passwordOf(String digits) => db.passwords[digits] ?? MockDatabase.defaultPassword;
 
   AppUser _owner() => AppUser(name: db.profile.ownerName, phone: _display(MockDatabase.ownerPhone), role: UserRole.owner);
 
   AppUser _member(Worker w) =>
       AppUser(name: w.name, phone: w.phone, role: w.isManager ? UserRole.manager : UserRole.worker, workerId: w.id);
 
+  Worker? _find(String digits) => db.workers.where((w) => _digits(w.phone) == digits && w.canLogin).firstOrNull;
+
   @override
-  Future<AppUser> login({required String phone, required String password}) => db.run(() {
+  Future<PhoneStatus> checkPhone(String phone) => db.run(() {
         final digits = _digits(phone);
-        final member = db.workers.where((w) => _digits(w.phone) == digits && w.canLogin).firstOrNull;
-        if ((!isOwnerPhone(digits) && member == null) || _passwordOf(digits) != password) throw const AuthException();
-        return member == null ? _owner() : _member(member);
+        if (_isOwner(digits)) return PhoneStatus.ownerLogin;
+        if (_find(digits) != null) return db.noPin.contains(digits) ? PhoneStatus.setPin : PhoneStatus.member;
+        final off = db.workers.any((w) => _digits(w.phone) == digits && !w.canLogin);
+        return off ? PhoneStatus.disabled : PhoneStatus.unknown;
       });
 
   @override
-  Future<AppUser> register({required String name, required String phone, required String password, String? warehouse}) =>
-      db.run(() {
+  Future<AppUser> login({required String phone, required String password}) => db.run(() {
         final digits = _digits(phone);
-        if (isOwnerPhone(digits)) {
-          final p = db.profile;
-          db.profile = BusinessProfile(
-              name: warehouse ?? p.name,
-              ownerName: name,
-              phone: p.phone,
-              address: p.address,
-              gstin: p.gstin,
-              language: p.language);
-          db.passwords[digits] = password;
-          db.notify();
+        if (_isOwner(digits)) {
+          if (password != (db.passwords[digits] ?? MockDatabase.defaultPassword)) throw const AuthException();
           return _owner();
         }
-        if (db.workers.any((w) => _digits(w.phone) == digits)) {
-          throw const AuthException('This number already has an account. Please sign in.');
+        final member = _find(digits);
+        if (member == null) throw const AuthException('This number is not registered. Join first.');
+        if (db.noPin.contains(digits)) throw const AuthException('Set your PIN first');
+        if (password != (db.passwords[digits] ?? MockDatabase.defaultPin)) throw const AuthException('Wrong PIN');
+        return _member(member);
+      });
+
+  @override
+  Future<AppUser> join({required String name, required String phone, required String pin}) => db.run(() {
+        final digits = _digits(phone);
+        if (_isOwner(digits) || db.workers.any((w) => _digits(w.phone) == digits)) {
+          throw const AuthException('This number has already joined. Please sign in.');
         }
         final worker = Worker(id: 'r-$digits', name: name, phone: _display(phone));
         db.workers.add(worker);
-        db.passwords[digits] = password;
+        db.passwords[digits] = pin;
         db.notify();
         return _member(worker);
+      });
+
+  @override
+  Future<AppUser> setPin({required String phone, required String pin}) => db.run(() {
+        final digits = _digits(phone);
+        final member = _find(digits);
+        if (member == null || !db.noPin.contains(digits)) throw const AuthException('A PIN is already set. Ask the owner to reset it.');
+        db.noPin.remove(digits);
+        db.passwords[digits] = pin;
+        return _member(member);
       });
 }
 
@@ -156,10 +169,19 @@ class MockWorkforceRepository implements WorkforceRepository {
         final at = db.workers.indexWhere((w) => w.id == worker.id);
         if (at < 0) {
           db.workers.add(saved.copyWith(id: 'a-$digits'));
+          db.noPin.add(digits);
         } else {
           db.workers[at] = saved;
         }
         db.notify();
+      });
+
+  @override
+  Future<void> resetPin(String id) => db.run(() {
+        final worker = db.workers.where((w) => w.id == id).firstOrNull;
+        if (worker == null) throw const AppException('This person has no login');
+        db.noPin.add(_digits(worker.phone));
+        db.passwords.remove(_digits(worker.phone));
       });
 
   @override

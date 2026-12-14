@@ -5,6 +5,7 @@ import '../../../core/router/routes.dart';
 import '../../../core/theme/app_text.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../orders/providers/orders_provider.dart';
 import '../../orders/widgets/order_widgets.dart';
 import '../models/worker.dart';
 import '../providers/workforce_provider.dart';
@@ -58,9 +59,32 @@ class _WorkerFormScreenState extends State<WorkerFormScreen> {
       cancelLabel: 'Not now',
     );
     if (!ok || !mounted) return;
+    if (toManager) {
+      // A manager cannot open the packing screens, so their open tasks would be stuck.
+      final open = context.read<OrdersProvider>().tasksOf(w.id).where((t) => !t.item.packed).length;
+      if (open > 0) {
+        AppToast.show(context, '${w.name} still has $open unpacked ${open == 1 ? 'item' : 'items'}. Give them to another worker first.');
+        return;
+      }
+    }
     final workforce = context.read<WorkforceProvider>();
     final saved = await runGuarded(context, () => workforce.save(w.copyWith(isManager: toManager)));
     if (saved && mounted) setState(() => _draft = _draft.copyWith(isManager: toManager));
+  }
+
+  Future<void> _resetPin(Worker w) async {
+    final ok = await showConfirmSheet(
+      context,
+      title: 'Reset ${w.name}\'s PIN?',
+      message: '${w.name} will choose a new PIN the next time they sign in.',
+      confirmLabel: 'Yes, reset PIN',
+      cancelLabel: 'Not now',
+    );
+    if (!ok || !mounted) return;
+    final workforce = context.read<WorkforceProvider>();
+    if (await runGuarded(context, () => workforce.resetPin(w.id)) && mounted) {
+      AppToast.show(context, 'PIN cleared. ${w.name} can choose a new one.');
+    }
   }
 
   Future<void> _remove(Worker w) async {
@@ -179,6 +203,12 @@ class _WorkerFormScreenState extends State<WorkerFormScreen> {
                 ]),
               ),
             ),
+            if (existing != null && existing.canLogin)
+              AppButton(
+                label: 'Reset PIN',
+                kind: ButtonKind.secondary,
+                onPressed: () => _resetPin(existing),
+              ),
             if (existing != null)
               AppButton(
                 label: 'Remove worker',

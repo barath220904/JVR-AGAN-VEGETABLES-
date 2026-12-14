@@ -1,7 +1,6 @@
 /// Route paths in one place. Screens navigate with these instead of string literals.
 abstract final class Routes {
   static const login = '/login';
-  static const register = '/register';
   static const home = '/home';
 
   // Orders

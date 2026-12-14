@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../../features/auth/models/app_user.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/auth/screens/login_screen.dart';
-import '../../features/auth/screens/register_screen.dart';
 import '../../features/auth/services/access_policy.dart';
 import '../../features/finance/screens/add_expense_screen.dart';
 import '../../features/finance/screens/add_money_entry_screen.dart';
@@ -57,7 +56,7 @@ GoRouter buildRouter({required AuthProvider auth, String? initialLocation}) {
     refreshListenable: auth,
     redirect: (context, state) {
       final path = state.uri.path;
-      final signedOutPage = path == Routes.login || path == Routes.register;
+      final signedOutPage = path == Routes.login;
       if (!auth.isLoggedIn) return signedOutPage ? null : Routes.login;
       if (signedOutPage || path == '/') return Routes.home;
       if (!AccessPolicy.canOpen(auth.role!, path)) return Routes.home;
@@ -81,7 +80,6 @@ GoRouter buildRouter({required AuthProvider auth, String? initialLocation}) {
     routes: [
       GoRoute(path: '/', redirect: (_, _) => Routes.home),
       GoRoute(path: Routes.login, builder: (context, state) => const LoginScreen()),
-      GoRoute(path: Routes.register, builder: (context, state) => const RegisterScreen()),
 
       // Screens without the bottom navigation. Declared before the shell so that
       // '/orders/new' is not captured by '/orders/:id'.

@@ -27,10 +27,16 @@ class MockDatabase {
   }
 
   static const defaultPassword = 'mandi1234';
+
+  /// PIN of the demo workers and managers.
+  static const defaultPin = '1234';
   static const ownerPhone = '9876543210';
 
   /// Password per 10 digit phone number, for accounts that chose their own.
   final passwords = <String, String>{};
+
+  /// Phone numbers whose PIN was cleared or never chosen.
+  final noPin = <String>{};
 
   BusinessProfile profile = const BusinessProfile(name: 'JVR Agan Vegetables', ownerName: 'Rajendran S');
 

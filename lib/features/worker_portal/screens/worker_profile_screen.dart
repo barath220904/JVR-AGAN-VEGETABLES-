@@ -7,7 +7,6 @@ import '../../../core/widgets/widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../orders/providers/orders_provider.dart';
 import '../../reports/services/report_service.dart';
-import '../../settings/models/settings_models.dart';
 import '../../settings/screens/more_screen.dart';
 import '../../workers/providers/workforce_provider.dart';
 
@@ -50,17 +49,6 @@ class WorkerProfileScreen extends StatelessWidget {
             onTap: () => AppToast.show(context, 'Ask the owner to reset your password.'),
           ),
         ]),
-        AppCard(
-          child: LabeledField(
-            label: 'App language',
-            child: SegmentedTabs<AppLanguage>(
-              values: AppLanguage.values,
-              labelOf: (l) => l.label,
-              selected: auth.language,
-              onChanged: auth.setLanguage,
-            ),
-          ),
-        ),
         AppButton(
           label: 'Logout',
           icon: AppIcons.logout,

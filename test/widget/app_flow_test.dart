@@ -35,7 +35,9 @@ Future<void> boot(WidgetTester tester, {Size size = const Size(412, 892)}) async
 Future<void> login(WidgetTester tester, String role) async {
   final fields = find.byType(TextFormField);
   await tester.enterText(fields.at(0), phones[role]!);
-  await tester.enterText(fields.at(1), 'mandi1234');
+  await press(tester, find.widgetWithText(AppButton, 'Continue'));
+  // The owner types the password; managers and workers type their PIN.
+  await tester.enterText(find.byType(TextFormField).at(1), role == 'Owner' ? 'mandi1234' : '1234');
   await press(tester, find.widgetWithText(AppButton, 'Login'));
 }
 
@@ -58,12 +60,14 @@ Future<void> scrollTo(WidgetTester tester, Finder target) async {
 }
 
 void main() {
-  testWidgets('login checks the fields and the account', (tester) async {
+  testWidgets('login checks the number, and the owner needs the right password', (tester) async {
     await boot(tester);
     await tester.enterText(find.byType(TextFormField).at(0), '');
-    await press(tester, find.widgetWithText(AppButton, 'Login'));
+    await press(tester, find.widgetWithText(AppButton, 'Continue'));
     expect(find.text('Please enter the mobile number'), findsOneWidget);
-    await tester.enterText(find.byType(TextFormField).at(0), '9000000000');
+    await tester.enterText(find.byType(TextFormField).at(0), phones['Owner']!);
+    await press(tester, find.widgetWithText(AppButton, 'Continue'));
+    await tester.enterText(find.byType(TextFormField).at(1), 'wrong-pass');
     await press(tester, find.widgetWithText(AppButton, 'Login'));
     expect(find.textContaining('Wrong mobile number or password'), findsOneWidget);
   });
@@ -85,14 +89,15 @@ void main() {
     expect(find.text('Needs a worker'), findsOneWidget);
   });
 
-  testWidgets('creating an account signs in as a worker', (tester) async {
+  testWidgets('a new number joins as a worker with a PIN', (tester) async {
     await boot(tester);
-    await press(tester, find.text('New here? Create account'));
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), 'Ravi');
-    await tester.enterText(fields.at(1), '9944412345');
-    await tester.enterText(fields.at(2), 'secret1');
-    await press(tester, find.widgetWithText(AppButton, 'Create account'));
+    await tester.enterText(find.byType(TextFormField).at(0), '9944412345');
+    await press(tester, find.widgetWithText(AppButton, 'Continue'));
+    expect(find.text('Join the team'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(1), 'Ravi');
+    await tester.enterText(find.byType(TextFormField).at(2), '4321');
+    await tester.enterText(find.byType(TextFormField).at(3), '4321');
+    await press(tester, find.widgetWithText(AppButton, 'Join'));
     expect(find.text('Vanakkam, Ravi'), findsOneWidget);
     expect(find.text('My Tasks'), findsOneWidget);
   });

@@ -84,12 +84,13 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     if (_lines.isEmpty) return 'Tap a vegetable to add it to the order.';
     if (_storeName.isEmpty) return 'Choose the store.';
     if (_lines.any((l) => l.value <= 0)) return 'Enter the kg for every vegetable.';
+    if (_lines.any((l) => l.value > 100000)) return 'Quantity cannot be more than 1,00,000 kg.';
     final free = _lines.where((l) => l.workerId == null).length;
     if (free == 0) return null;
     return '$free ${free == 1 ? 'vegetable has' : 'vegetables have'} no worker yet. You can choose later.';
   }
 
-  bool get _blocked => _lines.isEmpty || _storeName.isEmpty || _lines.any((l) => l.value <= 0);
+  bool get _blocked => _lines.isEmpty || _storeName.isEmpty || _lines.any((l) => l.value <= 0 || l.value > 100000);
 
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
@@ -197,6 +198,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                 _Calendar(
                   selected: _dateAt(_day),
                   onPick: (d) => setState(() {
+                    // The server refuses dates more than a year ahead.
+                    if (AppDates.daysFromToday(d) > 365) return;
                     _day = AppDates.daysFromToday(d);
                     _calendarOpen = false;
                   }),

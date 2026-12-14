@@ -8,6 +8,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text.dart';
 import '../../../core/utils/validators.dart';
 import '../../../core/widgets/widgets.dart';
+import '../data/auth_repository.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/auth_scaffold.dart';
 
@@ -18,29 +19,79 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
+/// What the server told us to ask for after the mobile number.
+enum _Step { phone, ownerLogin, memberLogin, setPin, join }
+
 class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
   final _phone = TextEditingController();
+  final _name = TextEditingController();
   final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  _Step _step = _Step.phone;
 
   @override
   void dispose() {
-    _phone.dispose();
-    _password.dispose();
+    for (final c in [_phone, _name, _password, _confirm]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  void _goTo(_Step step) {
+    _password.clear();
+    _confirm.clear();
+    setState(() => _step = step);
   }
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     if (!_form.currentState!.validate()) return;
     final auth = context.read<AuthProvider>();
-    final ok = await auth.login(phone: _phone.text, password: _password.text);
+    bool ok;
+    switch (_step) {
+      case _Step.phone:
+        final status = await auth.checkPhone(_phone.text);
+        if (status == null || !mounted) return;
+        switch (status) {
+          case PhoneStatus.ownerLogin:
+            _goTo(_Step.ownerLogin);
+          case PhoneStatus.member:
+            _goTo(_Step.memberLogin);
+          case PhoneStatus.setPin:
+            _goTo(_Step.setPin);
+          case PhoneStatus.disabled:
+            auth.fail('Login is turned off for this number. Ask the owner.');
+          case PhoneStatus.unknown:
+            _goTo(_Step.join);
+        }
+        return;
+      case _Step.ownerLogin:
+      case _Step.memberLogin:
+        ok = await auth.login(phone: _phone.text, password: _password.text);
+      case _Step.setPin:
+        ok = await auth.setPin(phone: _phone.text, pin: _password.text);
+      case _Step.join:
+        ok = await auth.join(name: _name.text.trim(), phone: _phone.text, pin: _password.text);
+    }
     if (ok && mounted) context.go(Routes.home);
+  }
+
+  void _phoneChanged() {
+    context.read<AuthProvider>().clearError();
+    if (_step != _Step.phone) setState(() => _step = _Step.phone);
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final (title, hint, button) = switch (_step) {
+      _Step.phone => ('Vanakkam', 'Enter your mobile number to continue.', 'Continue'),
+      _Step.ownerLogin => ('Welcome back', 'Enter your password.', 'Login'),
+      _Step.memberLogin => ('Welcome back', 'Enter your PIN.', 'Login'),
+      _Step.setPin => ('Choose your PIN', 'The owner added you. Choose a 4 to 6 digit PIN.', 'Save PIN and login'),
+      _Step.join => ('Join the team', 'New number. Tell us your name and choose a 4 to 6 digit PIN.', 'Join'),
+    };
     return AuthScaffold(
       children: [
         AppCard(
@@ -49,12 +100,12 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: gapped([
-                const Column(
+                Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Welcome back', style: AppText.title),
-                    SizedBox(height: 2),
-                    Text('Sign in with your mobile number.', style: TextStyle(color: AppColors.muted)),
+                    Text(title, style: AppText.title),
+                    const SizedBox(height: 2),
+                    Text(hint, style: const TextStyle(color: AppColors.muted)),
                   ],
                 ),
                 AppTextField(
@@ -65,34 +116,51 @@ class _LoginScreenState extends State<LoginScreen> {
                   keyboardType: TextInputType.phone,
                   validator: Validators.phone,
                   textInputAction: TextInputAction.next,
-                  onChanged: (_) => auth.clearError(),
+                  onChanged: (_) => _phoneChanged(),
                 ),
-                PasswordField(label: 'Password', controller: _password, onSubmitted: _submit),
+                if (_step == _Step.join)
+                  AppTextField(
+                    label: 'Your name',
+                    controller: _name,
+                    prefixIcon: AppIcons.user,
+                    hint: 'Your name',
+                    validator: (v) => Validators.required(v, 'Please enter your name'),
+                    textInputAction: TextInputAction.next,
+                  ),
+                if (_step == _Step.ownerLogin)
+                  PasswordField(label: 'Password', controller: _password, onSubmitted: _submit),
+                if (_step == _Step.memberLogin || _step == _Step.setPin || _step == _Step.join)
+                  PasswordField(
+                    label: _step == _Step.memberLogin ? 'PIN' : 'Choose a PIN',
+                    controller: _password,
+                    validator: Validators.pin,
+                    keyboardType: TextInputType.number,
+                    action: _step == _Step.memberLogin ? TextInputAction.done : TextInputAction.next,
+                    onSubmitted: _step == _Step.memberLogin ? _submit : null,
+                  ),
+                if (_step == _Step.setPin || _step == _Step.join)
+                  PasswordField(
+                    label: 'Type the PIN again',
+                    controller: _confirm,
+                    validator: (v) => v == _password.text ? null : 'The two PINs do not match',
+                    keyboardType: TextInputType.number,
+                    onSubmitted: _submit,
+                  ),
+                if (_step == _Step.memberLogin)
+                  const Text('Forgot your PIN? Ask the owner to reset it.', style: AppText.caption),
+                if (_step == _Step.join)
+                  StatBanner.simple(
+                    tone: BannerTone.info,
+                    icon: AppIcons.shield,
+                    message: 'You join as a Worker. The owner can make you a Manager.',
+                  ),
                 if (auth.error != null)
                   StatBanner.simple(
                       tone: BannerTone.error, icon: AppIcons.alert, bold: 'Could not sign in.', message: auth.error!),
-                AppButton(label: auth.isBusy ? 'Signing in...' : 'Login', onPressed: auth.isBusy ? null : _submit),
-                Center(
-                  child: InkWell(
-                    onTap: () => AppToast.show(context, 'Ask the owner to reset your password.'),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      child: Text('Forgot password?',
-                          style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.emerald)),
-                    ),
-                  ),
-                ),
+                AppButton(label: auth.isBusy ? 'Please wait...' : button, onPressed: auth.isBusy ? null : _submit),
               ], gap: 16),
             ),
           ),
-        ),
-        AppButton(
-          label: 'New here? Create account',
-          kind: ButtonKind.ghost,
-          onPressed: () {
-            auth.clearError();
-            context.push(Routes.register);
-          },
         ),
         GestureDetector(
           onLongPress: () {
