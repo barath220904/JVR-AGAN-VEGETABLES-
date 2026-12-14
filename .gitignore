@@ -1,3 +1,7 @@
+# Backend secrets and local environment
+/backend/.env
+/backend/.venv/
+
 # Miscellaneous
 *.class
 *.log

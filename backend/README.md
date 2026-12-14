@@ -4,15 +4,18 @@ FastAPI backend for Owner, Manager, and Worker workflows: authentication, orders
 
 ## Run locally
 
-Use Python 3.11 or newer. From this directory install dependencies, set a private JWT secret, then run:
+Use Python 3.11 or newer. From this directory install dependencies, copy `.env.example` to `.env`, set private values in `.env`, then run:
 
 ```powershell
 py -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-$env:JWT_SECRET = "replace-with-a-long-random-secret"
-uvicorn main:app --reload
+Copy-Item .env.example .env
+# Edit .env and replace the example secrets before starting the API.
+uvicorn main:app --env-file .env --reload
 ```
+
+The `.env` file is for backend configuration and must not be committed. `OWNER_PHONE` must match the Flutter `OWNER_PHONE` dart-define used for Owner registration.
 
 The SQLite database is created as `mandi.db`. Create an owner and one or more managers with unique phone numbers and passwords:
 
