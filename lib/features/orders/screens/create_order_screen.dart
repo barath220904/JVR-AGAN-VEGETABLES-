@@ -252,20 +252,28 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                     IconBtn(icon: AppIcons.trash, semanticLabel: 'Remove ${line.name}', size: 18, onPressed: () => _remove(line)),
                   ],
                 ),
-                AppTextField(
-                  controller: line.kg,
-                  hint: 'Quantity',
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-                  textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink),
-                  suffix: const Text('kg', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.muted)),
-                  onChanged: (_) => setState(() {}),
-                ),
-                const FieldLabel('Who packs it?'),
-                WorkerChips(
-                  workers: workforce.onDuty,
-                  selected: line.workerId,
-                  onChanged: (id) => setState(() => line.workerId = id),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppTextField(
+                        controller: line.kg,
+                        hint: 'Quantity',
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                        textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink),
+                        suffix: const Text('kg', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.muted)),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: WorkerDropdown(
+                        workers: workforce.onDuty,
+                        selected: line.workerId,
+                        onChanged: (id) => setState(() => line.workerId = id),
+                      ),
+                    ),
+                  ],
                 ),
               ], gap: 10),
             ),

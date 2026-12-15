@@ -108,7 +108,7 @@ void main() {
     await press(tester, find.text('New order'));
     await press(tester, find.widgetWithText(AppChip, 'Anbu Mess'));
     await press(tester, find.widgetWithText(AppChip, 'Beans'));
-    await scrollTo(tester, find.text('Who packs it?'));
+    await scrollTo(tester, find.text('Worker'));
     await tester.enterText(find.byType(TextFormField).last, '45');
     await settle(tester);
     expect(find.textContaining('1 vegetable has no worker yet'), findsOneWidget);
