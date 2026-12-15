@@ -236,48 +236,49 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                   ),
                 ],
               ),
+              for (final line in _lines)
+                Container(
+                  key: ValueKey(line),
+                  padding: const EdgeInsets.only(top: 12),
+                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: gapped([
+                      Row(
+                        children: [
+                          Expanded(child: Text(line.name, style: AppText.heading)),
+                          IconBtn(icon: AppIcons.trash, semanticLabel: 'Remove ${line.name}', size: 18, onPressed: () => _remove(line)),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: AppTextField(
+                              controller: line.kg,
+                              hint: 'Quantity',
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                              textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink),
+                              suffix: const Text('kg', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.muted)),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: WorkerDropdown(
+                              workers: workforce.onDuty,
+                              selected: line.workerId,
+                              onChanged: (id) => setState(() => line.workerId = id),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ], gap: 10),
+                  ),
+                ),
             ], gap: 12),
           ),
         ),
-        if (_lines.isNotEmpty) const SectionHeader('3. Quantity and worker'),
-        for (final line in _lines)
-          AppCard(
-            key: ValueKey(line),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: gapped([
-                Row(
-                  children: [
-                    Expanded(child: Text(line.name, style: AppText.heading)),
-                    IconBtn(icon: AppIcons.trash, semanticLabel: 'Remove ${line.name}', size: 18, onPressed: () => _remove(line)),
-                  ],
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: AppTextField(
-                        controller: line.kg,
-                        hint: 'Quantity',
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-                        textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink),
-                        suffix: const Text('kg', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.muted)),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: WorkerDropdown(
-                        workers: workforce.onDuty,
-                        selected: line.workerId,
-                        onChanged: (id) => setState(() => line.workerId = id),
-                      ),
-                    ),
-                  ],
-                ),
-              ], gap: 10),
-            ),
-          ),
       ],
     );
   }
