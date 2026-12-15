@@ -16,11 +16,12 @@ import '../providers/orders_provider.dart';
 import '../widgets/order_widgets.dart';
 
 class _Line {
-  _Line(this.name);
-  final String name;
+  final veg = TextEditingController();
   final kg = TextEditingController();
   String? workerId;
 
+  String get name => veg.text.trim();
+  bool get isEmpty => name.isEmpty && kg.text.trim().isEmpty;
   double get value => double.tryParse(kg.text.trim()) ?? 0;
 }
 
@@ -35,8 +36,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   static const _vegetables = ['Tomato', 'Onion', 'Potato', 'Carrot', 'Beans', 'Cabbage', 'Brinjal', 'Ladies finger'];
 
   final _newStore = TextEditingController();
-  final _extra = TextEditingController();
-  final _lines = <_Line>[];
+  final _lines = <_Line>[_Line()];
   String? _store;
 
   /// Days from today the order has to be packed.
@@ -47,8 +47,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   @override
   void dispose() {
     _newStore.dispose();
-    _extra.dispose();
     for (final l in _lines) {
+      l.veg.dispose();
       l.kg.dispose();
     }
     super.dispose();
@@ -67,30 +67,44 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         _ => 'You will be reminded on ${AppDates.dowDayMonth(_dateAt(_day - 1))}, the day before.',
       };
 
-  void _add(String name) {
-    if (name.isEmpty || _lines.any((l) => l.name.toLowerCase() == name.toLowerCase())) return;
+  void _addRow() => setState(() => _lines.add(_Line()));
+
+  void _remove(_Line line) {
     setState(() {
-      _lines.add(_Line(name));
-      _extra.clear();
+      _lines.remove(line);
+      if (_lines.isEmpty) _lines.add(_Line());
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      line.veg.dispose();
+      line.kg.dispose();
     });
   }
 
-  void _remove(_Line line) {
-    setState(() => _lines.remove(line));
-    WidgetsBinding.instance.addPostFrameCallback((_) => line.kg.dispose());
-  }
+  /// Rows the owner has filled in; blank rows are ignored.
+  List<_Line> get _active => [for (final l in _lines) if (!l.isEmpty) l];
 
   String? get _warning {
-    if (_lines.isEmpty) return 'Tap a vegetable to add it to the order.';
+    final lines = _active;
+    if (lines.isEmpty) return 'Type or pick a vegetable and enter its kg.';
     if (_storeName.isEmpty) return 'Choose the store.';
-    if (_lines.any((l) => l.value <= 0)) return 'Enter the kg for every vegetable.';
-    if (_lines.any((l) => l.value > 100000)) return 'Quantity cannot be more than 1,00,000 kg.';
-    final free = _lines.where((l) => l.workerId == null).length;
+    if (lines.any((l) => l.name.isEmpty)) return 'Enter the vegetable name.';
+    final names = lines.map((l) => l.name.toLowerCase()).toList();
+    if (names.toSet().length != names.length) return 'The same vegetable is added twice.';
+    if (lines.any((l) => l.value <= 0)) return 'Enter the kg for every vegetable.';
+    if (lines.any((l) => l.value > 100000)) return 'Quantity cannot be more than 1,00,000 kg.';
+    final free = lines.where((l) => l.workerId == null).length;
     if (free == 0) return null;
     return '$free ${free == 1 ? 'vegetable has' : 'vegetables have'} no worker yet. You can choose later.';
   }
 
-  bool get _blocked => _lines.isEmpty || _storeName.isEmpty || _lines.any((l) => l.value <= 0 || l.value > 100000);
+  bool get _blocked {
+    final lines = _active;
+    final names = lines.map((l) => l.name.toLowerCase()).toList();
+    return lines.isEmpty ||
+        _storeName.isEmpty ||
+        names.toSet().length != names.length ||
+        lines.any((l) => l.name.isEmpty || l.value <= 0 || l.value > 100000);
+  }
 
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
@@ -101,7 +115,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       saved = await orders.createOrder(
         storeName: _storeName,
         packDate: _dateAt(_day),
-        items: [for (final l in _lines) NewItem(vegetable: l.name, kg: l.value, workerId: l.workerId)],
+        items: [for (final l in _active) NewItem(vegetable: l.name, kg: l.value, workerId: l.workerId)],
       );
     });
     if (!mounted) return;
@@ -213,69 +227,58 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: gapped([
               const CapsLabel('2. Add vegetables'),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final v in _vegetables)
-                    AppChip(label: v, selected: _lines.any((l) => l.name == v), onTap: () => _add(v)),
-                ],
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppTextField(controller: _extra, hint: 'Other vegetable', onSubmitted: (v) => _add(v.trim())),
-                  ),
-                  const SizedBox(width: 10),
-                  AppButton(
-                    label: 'Add',
-                    kind: ButtonKind.secondary,
-                    small: true,
-                    fill: false,
-                    onPressed: () => _add(_extra.text.trim()),
-                  ),
-                ],
-              ),
               for (final line in _lines)
-                Container(
+                Row(
                   key: ValueKey(line),
-                  padding: const EdgeInsets.only(top: 12),
-                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: gapped([
-                      Row(
-                        children: [
-                          Expanded(child: Text(line.name, style: AppText.heading)),
-                          IconBtn(icon: AppIcons.trash, semanticLabel: 'Remove ${line.name}', size: 18, onPressed: () => _remove(line)),
-                        ],
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: AppTextField(
+                        controller: line.veg,
+                        hint: 'Vegetable',
+                        onChanged: (_) => setState(() {}),
+                        suffix: PopupMenuButton<String>(
+                          tooltip: 'Pick a vegetable',
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                          padding: EdgeInsets.zero,
+                          onSelected: (v) => setState(() => line.veg.text = v),
+                          itemBuilder: (_) => [for (final v in _vegetables) PopupMenuItem(value: v, child: Text(v))],
+                        ),
                       ),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: AppTextField(
-                              controller: line.kg,
-                              hint: 'Quantity',
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
-                              textStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.ink),
-                              suffix: const Text('kg', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.muted)),
-                              onChanged: (_) => setState(() {}),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: WorkerDropdown(
-                              workers: workforce.onDuty,
-                              selected: line.workerId,
-                              onChanged: (id) => setState(() => line.workerId = id),
-                            ),
-                          ),
-                        ],
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 4,
+                      child: AppTextField(
+                        controller: line.kg,
+                        hint: 'Kg',
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                        textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.ink),
+                        onChanged: (_) => setState(() {}),
                       ),
-                    ], gap: 10),
-                  ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 5,
+                      child: WorkerDropdown(
+                        workers: workforce.onDuty,
+                        selected: line.workerId,
+                        onChanged: (id) => setState(() => line.workerId = id),
+                      ),
+                    ),
+                    if (_lines.length > 1)
+                      IconBtn(icon: AppIcons.trash, semanticLabel: 'Remove row', size: 18, onPressed: () => _remove(line)),
+                  ],
                 ),
+              AppButton(
+                label: 'Add another vegetable',
+                kind: ButtonKind.secondary,
+                small: true,
+                fill: false,
+                onPressed: _addRow,
+              ),
             ], gap: 12),
           ),
         ),
