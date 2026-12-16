@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text.dart';
+import '../../../core/router/routes.dart';
+import '../../../core/utils/date_format.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../orders/providers/orders_provider.dart';
 import '../../reports/services/report_service.dart';
@@ -349,5 +351,27 @@ class WorkerProgressCard extends StatelessWidget {
           ),
       ],
     );
+  }
+}
+
+/// Unpacked items from earlier days, for the owner and manager. Tap one to open its order.
+class OverdueTaskList extends StatelessWidget {
+  const OverdueTaskList({super.key, required this.tasks});
+  final List<Task> tasks;
+
+  @override
+  Widget build(BuildContext context) {
+    final workforce = context.watch<WorkforceProvider>();
+    return ListCard(children: [
+      for (final t in tasks)
+        TaskRow(
+          kg: t.item.kgText,
+          title: t.item.vegetable,
+          subtitle: '${workforce.nameOf(t.item.workerId) ?? 'No worker'} · ${t.order.storeName}'
+              ' · was due ${AppDates.dowDayMonth(t.order.packDate)}',
+          trailing: const AppIcon(AppIcons.right, size: 18),
+          onTap: () => context.push(Routes.order(t.order.id)),
+        ),
+    ]);
   }
 }

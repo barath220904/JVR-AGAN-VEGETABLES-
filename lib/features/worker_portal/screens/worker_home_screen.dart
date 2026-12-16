@@ -26,6 +26,8 @@ class WorkerHomeScreen extends StatelessWidget {
     final todo = today.where((t) => !t.item.packed).toList();
     final finished = today.where((t) => t.item.packed).toList();
     final later = mine.where((t) => t.order.daysAhead > 0).toList();
+    final overdue = mine.where((t) => t.order.daysAhead < 0 && !t.item.packed).toList()
+      ..sort((a, b) => a.order.packDate.compareTo(b.order.packDate));
     final leftKg = todo.fold<double>(0, (s, t) => s + t.item.kg);
 
     return HomeScaffold(
@@ -41,6 +43,7 @@ class WorkerHomeScreen extends StatelessWidget {
         pctRoute: Routes.myTasks,
       ),
       children: [
+        if (overdue.isNotEmpty) ...[const SectionHeader('Overdue'), for (final t in overdue) OpenTaskCard(t)],
         const SectionHeader('To do now'),
         if (todo.isEmpty)
           const AppCard(child: Text('All your tasks for today are completed.', style: AppText.bodyBold))

@@ -38,6 +38,23 @@ class RemindersScreen extends StatelessWidget {
             ),
         ]);
 
+    final overdue = orders.overdue;
+    final overdueCard = ListCard(children: [
+      for (final o in overdue)
+        ListRow(
+          tint: AppColors.unreadTint,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          leading: const IconBox(AppIcons.alert, tone: IconTone.amber),
+          title: 'Was due ${AppDates.dowDayMonth(o.packDate)}',
+          subtitleWidget: Text(
+            '${o.storeName} · ${o.items.where((i) => !i.packed).map((i) => '${i.shortText} (${workforce.nameOf(i.workerId) ?? 'no worker yet'})').join(', ')}',
+            style: AppText.small,
+          ),
+          subtitle: 'Not packed yet',
+          onTap: () => context.push(Routes.order(o.id)),
+        ),
+    ]);
+
     final tomorrow = orders.tomorrow;
     final later = orders.later;
 
@@ -50,6 +67,7 @@ class RemindersScreen extends StatelessWidget {
           builder: (context) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: gapped([
+              if (overdue.isNotEmpty) ...[const SectionHeader('Overdue'), overdueCard],
               const SectionHeader('Tomorrow'),
               if (tomorrow.isEmpty)
                 const AppCard(child: Text('Nothing to pack tomorrow.'))

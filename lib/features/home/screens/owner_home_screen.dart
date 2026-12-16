@@ -35,7 +35,7 @@ class OwnerHomeScreen extends StatelessWidget {
         title: 'Vanakkam, ${user?.firstName ?? ''}',
         subtitle: AppDates.full(AppClock.now()),
         bellLabel: 'Reminders',
-        showDot: tomorrow.isNotEmpty,
+        showDot: tomorrow.isNotEmpty || orders.overdue.isNotEmpty,
         onBell: () => context.push(Routes.reminders),
         left: HomeStat(
             value: '${today.length}',
@@ -50,6 +50,7 @@ class OwnerHomeScreen extends StatelessWidget {
         Expanded(child: AppButton(label: 'New order', icon: AppIcons.plus, onPressed: () => context.push(Routes.newOrder))),
       ]),
       children: [
+        if (orders.overdue.isNotEmpty) ...[const SectionHeader('Overdue'), OverdueTaskList(tasks: orders.overdueTasks)],
         SectionHeader('Still to pack', actionLabel: 'All orders', onAction: () => context.go(Routes.orders)),
         if (left.isEmpty)
           const AppCard(child: Text('All loads are packed.', style: AppText.bodyBold))

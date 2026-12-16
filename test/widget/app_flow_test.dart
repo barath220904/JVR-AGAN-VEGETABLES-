@@ -60,6 +60,16 @@ Future<void> scrollTo(WidgetTester tester, Finder target) async {
   await settle(tester);
 }
 
+/// Sample data with one unpacked item, given to the signed-in worker, from yesterday.
+MockDatabase withOverdueCarrot() {
+  final db = MockDatabase(latency: Duration.zero);
+  final late = db.orders.firstWhere((o) => o.id == '2476');
+  db.orders[db.orders.indexOf(late)] = late.withItems([
+    const OrderItem(id: '2476-0', vegetable: 'Carrot', kg: 50, workerId: 'w2', packed: false),
+  ]);
+  return db;
+}
+
 void main() {
   testWidgets('login checks the number, and the owner needs the right password', (tester) async {
     await boot(tester);
@@ -104,17 +114,26 @@ void main() {
   });
 
   testWidgets('an overdue task stays in the worker notifications', (tester) async {
-    final db = MockDatabase(latency: Duration.zero);
-    final late = db.orders.firstWhere((o) => o.id == '2476'); // packed for yesterday
-    db.orders[db.orders.indexOf(late)] = late.withItems([
-      const OrderItem(id: '2476-0', vegetable: 'Carrot', kg: 50, workerId: 'w2', packed: false),
-    ]);
-    await boot(tester, database: db);
+    await boot(tester, database: withOverdueCarrot());
     await login(tester, 'Worker');
     await go(tester, Routes.workerNotifications);
     expect(find.textContaining('Overdue: Carrot'), findsOneWidget);
     expect(find.textContaining('Was due'), findsOneWidget);
   });
+
+  for (final role in phones.keys) {
+    testWidgets('$role sees overdue work on Home', (tester) async {
+      await boot(tester, database: withOverdueCarrot());
+      await login(tester, role);
+      expect(find.text('Overdue'), findsOneWidget);
+      expect(find.textContaining(RegExp('was due', caseSensitive: false)), findsOneWidget);
+      if (role != 'Worker') {
+        await go(tester, Routes.reminders);
+        expect(find.text('Overdue'), findsOneWidget);
+        expect(find.textContaining('Carrot 50 kg'), findsOneWidget);
+      }
+    });
+  }
 
   testWidgets('owner saves a new order', (tester) async {
     await boot(tester);

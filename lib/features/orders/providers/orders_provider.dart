@@ -41,6 +41,15 @@ class OrdersProvider extends RepoNotifier {
   /// Orders after tomorrow, soonest first.
   List<Order> get later => orders.where((o) => o.daysAhead > 1).toList()..sort((a, b) => a.packDate.compareTo(b.packDate));
 
+  /// Orders whose packing date has passed with something still unpacked, oldest first.
+  List<Order> get overdue =>
+      orders.where((o) => o.daysAhead < 0 && !o.isPacked).toList()..sort((a, b) => a.packDate.compareTo(b.packDate));
+  List<Task> get overdueTasks => [
+        for (final o in overdue)
+          for (final i in o.items)
+            if (!i.packed) (order: o, item: i),
+      ];
+
   Iterable<Task> get tasks => orders.expand((o) => o.items.map((i) => (order: o, item: i)));
   List<Task> get todayTasks => tasks.where((t) => t.order.daysAhead == 0).toList();
   List<Task> tasksOf(String? workerId) => tasks.where((t) => t.item.workerId == workerId).toList();

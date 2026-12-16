@@ -42,7 +42,7 @@ class _ManagerHomeScreenState extends State<ManagerHomeScreen> {
         title: 'Vanakkam, ${user?.firstName ?? ''}',
         subtitle: '${AppDates.full(AppClock.now())} · Manager',
         bellLabel: 'Reminders',
-        showDot: orders.tomorrow.isNotEmpty,
+        showDot: orders.tomorrow.isNotEmpty || orders.overdue.isNotEmpty,
         onBell: () => context.push(Routes.reminders),
         left: HomeStat(value: '${orders.today.length}', label: 'Orders', sub: 'today', route: Routes.orders),
         right: HomeStat(
@@ -57,6 +57,7 @@ class _ManagerHomeScreenState extends State<ManagerHomeScreen> {
         Expanded(child: AppButton(label: 'New order', icon: AppIcons.plus, onPressed: () => context.push(Routes.newOrder))),
       ]),
       children: [
+        if (orders.overdue.isNotEmpty) ...[const SectionHeader('Overdue'), OverdueTaskList(tasks: orders.overdueTasks)],
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 4, 2, 0),
           child: Row(

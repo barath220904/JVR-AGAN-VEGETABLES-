@@ -9,7 +9,12 @@ import '../../orders/providers/orders_provider.dart';
 import 'task_confirm.dart';
 
 String taskDetail(Task t) {
-  final when = t.order.daysAhead > 0 ? 'For ${AppDates.dowDayMonth(t.order.packDate)}' : t.order.whenText;
+  final date = AppDates.dowDayMonth(t.order.packDate);
+  final when = t.order.daysAhead > 0
+      ? 'For $date'
+      : t.order.daysAhead < 0 && !t.item.packed
+          ? 'Was due $date'
+          : t.order.whenText;
   return '${t.order.storeName} · $when';
 }
 
