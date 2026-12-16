@@ -21,12 +21,15 @@ class WorkerStat {
   /// The individual tasks (daily view only).
   final List<Task> tasks;
 
+  /// Tasks still to do.
   int get left => given - done;
+  /// Percentage done.
   int get pct => percent(done, given);
 }
 
 /// Numbers behind the Home screens, Reports and the Excel files.
 abstract final class ReportService {
+  /// Kilograms of the lines already packed.
   static double packedKg(Iterable<Task> tasks) => tasks.where((t) => t.item.packed).fold(0, (s, t) => s + t.item.kg);
 
   /// Today's work for each of [workers].
@@ -34,6 +37,7 @@ abstract final class ReportService {
         for (final w in workers) _stat(w, todayTasks.where((t) => t.item.workerId == w.id).toList()),
       ];
 
+  /// Figures for one worker from their tasks.
   static WorkerStat _stat(Worker w, List<Task> mine) => WorkerStat(
         worker: w,
         done: mine.where((t) => t.item.packed).length,

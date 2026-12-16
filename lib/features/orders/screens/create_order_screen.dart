@@ -15,16 +15,20 @@ import '../models/order.dart';
 import '../providers/orders_provider.dart';
 import '../widgets/order_widgets.dart';
 
+/// The text fields and chosen worker for one vegetable row.
 class _Line {
   final veg = TextEditingController();
   final kg = TextEditingController();
   String? workerId;
 
   String get name => veg.text.trim();
+  /// True when nothing has been typed in the row.
   bool get isEmpty => name.isEmpty && kg.text.trim().isEmpty;
+  /// The kilograms, or 0 if not a number.
   double get value => double.tryParse(kg.text.trim()) ?? 0;
 }
 
+/// New order form: store, packing date and the vegetables.
 class CreateOrderScreen extends StatefulWidget {
   const CreateOrderScreen({super.key});
 
@@ -32,7 +36,9 @@ class CreateOrderScreen extends StatefulWidget {
   State<CreateOrderScreen> createState() => _CreateOrderScreenState();
 }
 
+/// Keeps the rows and choices while the order is being typed.
 class _CreateOrderScreenState extends State<CreateOrderScreen> {
+  /// Quick picks. Other names can be typed. Tamil names are in core/l10n/tr.dart.
   static const _vegetables = ['Tomato', 'Onion', 'Potato', 'Carrot', 'Beans', 'Cabbage', 'Brinjal', 'Ladies finger'];
 
   final _newStore = TextEditingController();
@@ -54,21 +60,27 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     super.dispose();
   }
 
+  /// A newly typed name wins over the picked store.
   String get _storeName => _newStore.text.trim().isNotEmpty ? _newStore.text.trim() : (_store ?? '');
 
+  /// The date a number of days from today.
   DateTime _dateAt(int days) {
     final t = AppClock.today();
     return DateTime(t.year, t.month, t.day + days);
   }
 
+  /// Text telling when the reminder will show.
   String get _reminder => switch (_day) {
         0 => 'This order is for today.',
         1 => 'This order is for tomorrow. It is listed in Reminders.',
         _ => 'It is listed in Reminders under Coming later.',
       };
 
+  /// Adds a blank vegetable row.
   void _addRow() => setState(() => _lines.add(_Line()));
 
+  /// Removes a row, always leaving at least one. Its controllers are disposed after
+  /// the next frame, once the fields no longer use them.
   void _remove(_Line line) {
     setState(() {
       _lines.remove(line);
@@ -83,6 +95,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   /// Rows the owner has filled in; blank rows are ignored.
   List<_Line> get _active => [for (final l in _lines) if (!l.isEmpty) l];
 
+  /// The first problem with the form, or a hint about unassigned vegetables.
   String? get _warning {
     final lines = _active;
     if (lines.isEmpty) return 'Type or pick a vegetable and enter its kg.';
@@ -97,6 +110,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     return '$free ${free == 1 ? 'vegetable has' : 'vegetables have'} no worker yet. You can choose later.';
   }
 
+  /// True while the order cannot be saved.
   bool get _blocked {
     final lines = _active;
     final names = lines.map((l) => l.name.toLowerCase()).toList();
@@ -106,6 +120,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         lines.any((l) => l.name.isEmpty || l.value <= 0 || l.value > 100000);
   }
 
+  /// Sends the order and shows the success dialog.
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
@@ -123,6 +138,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     if (ok) _showSaved(saved!);
   }
 
+  /// Confirmation with the choice to finish or edit the order.
   void _showSaved(Order order) {
     final workforce = context.read<WorkforceProvider>();
     showSuccessDialog(
@@ -297,6 +313,7 @@ class _Calendar extends StatefulWidget {
   State<_Calendar> createState() => _CalendarState();
 }
 
+/// Draws one month and lets the user move between months.
 class _CalendarState extends State<_Calendar> {
   /// Months ahead of the current one.
   int _view = 0;
@@ -308,6 +325,7 @@ class _CalendarState extends State<_Calendar> {
     final length = DateTime(first.year, first.month + 1, 0).day;
     final blanks = first.weekday % 7; // The week starts on Sunday.
 
+    /// One day of the grid; blank before the first and after the last day.
     Widget cell(int index) {
       if (index < blanks || index >= blanks + length) return const SizedBox(height: 42);
       final d = DateTime(first.year, first.month, index - blanks + 1);

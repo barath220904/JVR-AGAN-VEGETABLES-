@@ -6,7 +6,9 @@ abstract final class AppDates {
   static const _dow = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   static const _mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+  /// Short weekday name, such as `Tue`.
   static String dow(DateTime d) => _dow[d.weekday - 1];
+  /// Short month name, such as `Dec`.
   static String monthShort(DateTime d) => _mon[d.month - 1];
 
   /// `8 Dec`
@@ -25,8 +27,10 @@ abstract final class AppDates {
     return '$h:$m ${d.hour >= 12 ? 'PM' : 'AM'}';
   }
 
+  /// True when both fall on the same calendar day.
   static bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
 
+  /// Days from today to [d]; negative for the past.
   static int daysFromToday(DateTime d) {
     final t = AppClock.today();
     return DateTime(d.year, d.month, d.day).difference(t).inDays;

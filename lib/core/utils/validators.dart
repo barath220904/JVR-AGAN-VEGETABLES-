@@ -2,9 +2,11 @@ import 'money.dart';
 
 /// Reusable form validators. Each returns an error message or `null` when valid.
 abstract final class Validators {
+  /// The field must not be blank.
   static String? required(String? v, [String message = 'This field is required']) =>
       (v == null || v.trim().isEmpty) ? message : null;
 
+  /// A 10 digit mobile number; spaces and symbols are ignored.
   static String? phone(String? v) {
     final digits = (v ?? '').replaceAll(RegExp(r'[^0-9]'), '');
     if (digits.isEmpty) return 'Please enter the mobile number';
@@ -12,9 +14,11 @@ abstract final class Validators {
     return null;
   }
 
+  /// Like [phone], but may be left empty.
   static String? optionalPhone(String? v) =>
       (v == null || v.trim().isEmpty) ? null : phone(v);
 
+  /// The owner's password: at least 8 characters.
   static String? password(String? v) {
     if (v == null || v.isEmpty) return 'Please enter the password';
     if (v.length < 8) return 'Password must be at least 8 characters';
@@ -28,6 +32,7 @@ abstract final class Validators {
     return null;
   }
 
+  /// Optional; 15 letters or digits when given.
   static String? gstin(String? v) {
     if (v == null || v.trim().isEmpty) return null;
     return RegExp(r'^[0-9A-Z]{15}$').hasMatch(v.trim().toUpperCase()) ? null : 'GSTIN must be 15 characters';
@@ -43,6 +48,7 @@ abstract final class Validators {
     };
   }
 
+  /// A number above zero, used for kilograms.
   static String? positiveNumber(String? v, [String message = 'Enter a number above 0']) {
     final n = num.tryParse((v ?? '').trim());
     return (n == null || n <= 0) ? message : null;

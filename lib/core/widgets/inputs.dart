@@ -55,8 +55,10 @@ class AppTextField extends StatelessWidget {
   final String? errorText;
   final FocusNode? focusNode;
   final TextInputAction? textInputAction;
+  /// Called when the keyboard's done key is pressed.
   final ValueChanged<String>? onSubmitted;
 
+  /// Border in the given colour, used for the normal, focused and error states.
   OutlineInputBorder _border(Color c, [double w = 1.5]) => OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppTheme.radiusInput),
         borderSide: BorderSide(color: c, width: w),
@@ -212,6 +214,9 @@ class ErrorText extends StatelessWidget {
 }
 
 /// Segmented control (`.seg`). Items are 44 px high.
+///
+/// [values] are the choices, [labelOf] gives each its text, and [onChanged]
+/// reports a tap.
 class SegmentedTabs<T> extends StatelessWidget {
   const SegmentedTabs({
     super.key,
@@ -336,6 +341,8 @@ class AppChip extends StatelessWidget {
 }
 
 /// Horizontally scrolling row of chips used as a filter bar.
+///
+/// Used to filter lists, with an optional count on each chip.
 class FilterChips<T> extends StatelessWidget {
   const FilterChips({
     super.key,

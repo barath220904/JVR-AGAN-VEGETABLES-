@@ -5,7 +5,7 @@ enum PhoneStatus {
   /// The owner's number and the owner account exists: ask for the password.
   ownerLogin,
 
-  /// Already joined as a worker or manager: sign in with the number alone.
+  /// Already joined as a worker or manager: sign in with their PIN.
   member,
 
   /// Known, but has no PIN yet (the owner added them): choose one now.
@@ -18,6 +18,7 @@ enum PhoneStatus {
   unknown,
 }
 
+/// Sign-in operations. Implemented by the API and by the sample data.
 abstract class AuthRepository {
   /// The owner's number and password are configured on the server only.
   Future<PhoneStatus> checkPhone(String phone);
@@ -36,5 +37,6 @@ abstract class AuthRepository {
   /// promotes someone). Null when there is nothing newer to report.
   Future<AppUser?> currentUser();
 
+  /// Ends the session.
   Future<void> logout();
 }

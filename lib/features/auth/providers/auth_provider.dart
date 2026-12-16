@@ -16,7 +16,9 @@ class AuthProvider extends ChangeNotifier {
   AppUser? get user => _user;
   bool get isLoggedIn => _user != null;
   UserRole? get role => _user?.role;
+  /// True while a sign-in request is running.
   bool get isBusy => _busy;
+  /// Message from the last failed attempt.
   String? get error => _error;
 
   /// Asks the server what to do with this number. Returns null (and sets [error]) on failure.
@@ -35,6 +37,7 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Shows a message raised by the screen itself.
   void fail(String message) {
     _error = message;
     notifyListeners();
@@ -44,11 +47,14 @@ class AuthProvider extends ChangeNotifier {
   Future<bool> login({required String phone, required String password}) =>
       _signIn(() => _repo.login(phone: phone, password: password));
 
+  /// Registers a new worker and signs in.
   Future<bool> join({required String name, required String phone, required String pin}) =>
       _signIn(() => _repo.join(name: name, phone: phone, pin: pin));
 
+  /// Saves a first PIN and signs in.
   Future<bool> setPin({required String phone, required String pin}) => _signIn(() => _repo.setPin(phone: phone, pin: pin));
 
+  /// Runs a sign-in action, handling the busy flag and errors. True on success.
   Future<bool> _signIn(Future<AppUser> Function() action) async {
     _busy = true;
     _error = null;
@@ -65,6 +71,7 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  /// Hides the last error, for example when the user types again.
   void clearError() {
     if (_error != null) {
       _error = null;
@@ -96,6 +103,7 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Signs out. The local session is cleared even if the server cannot be reached.
   Future<void> logout() async {
     try {
       await _repo.logout();

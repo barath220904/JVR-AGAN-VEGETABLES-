@@ -14,6 +14,7 @@ class MoneyEntry {
   int get signed => gave ? amount : -amount;
 }
 
+/// What the money was spent on; [label] is shown to the user.
 enum ExpenseCategory {
   wages('Wages'),
   diesel('Diesel'),
@@ -27,6 +28,7 @@ enum ExpenseCategory {
   final String label;
 }
 
+/// One business expense in whole rupees.
 class Expense {
   const Expense({required this.category, required this.amount, required this.at, this.note = ''});
 
@@ -35,5 +37,6 @@ class Expense {
   final DateTime at;
   final String note;
 
+  /// The note if there is one, otherwise the category name.
   String get title => note.isEmpty ? category.label : note;
 }

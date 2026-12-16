@@ -14,6 +14,7 @@ abstract final class Routes {
   static const finance = '/finance';
   static String store(String id) => '/finance/stores/$id';
   static const addExpense = '/finance/expense';
+  /// Money entry form, optionally with the store and direction already chosen.
   static String moneyEntry({String? storeId, bool? gave}) => Uri(
         path: '/finance/entry',
         queryParameters: {'store': ?storeId, if (gave != null) 'gave': '$gave'},

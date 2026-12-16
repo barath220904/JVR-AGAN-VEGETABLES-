@@ -8,6 +8,7 @@ import 'package:jvr_mandi_app/core/router/routes.dart';
 import 'package:jvr_mandi_app/features/orders/models/order.dart';
 import 'package:jvr_mandi_app/core/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const phones = {'Owner': '9876543210', 'Manager': '9840233445', 'Worker': '9944455210'};
 
@@ -25,6 +26,7 @@ Future<void> boot(WidgetTester tester, {Size size = const Size(412, 892), MockDa
   tester.view.devicePixelRatio = 2.625;
   addTearDown(tester.view.reset);
   shared.clear();
+  SharedPreferences.setMockInitialValues({});
   await tester.pumpWidget(JvrMandiApp(
     database: database ?? MockDatabase(latency: Duration.zero),
     useGoogleFonts: false,
@@ -148,6 +150,20 @@ void main() {
     expect(find.text('Order saved for Anbu Mess'), findsOneWidget);
     await press(tester, find.text('Done'));
     expect(find.text('5/9'), findsOneWidget);
+  });
+
+  testWidgets('a worker can switch to Tamil, and English is the default', (tester) async {
+    await boot(tester);
+    await login(tester, 'Worker');
+    expect(find.text('My Tasks'), findsOneWidget);
+    await go(tester, Routes.profile);
+    await press(tester, find.byType(AppSwitch));
+    expect(find.text('வேலைகள்'), findsWidgets);
+    expect(find.text('My Tasks'), findsNothing);
+    for (final route in [Routes.home, Routes.myTasks, Routes.workerNotifications, Routes.myTask('2481-1')]) {
+      await go(tester, route);
+      expect(tester.takeException(), isNull, reason: route);
+    }
   });
 
   testWidgets('worker marks a task completed', (tester) async {

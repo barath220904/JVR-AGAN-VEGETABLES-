@@ -20,6 +20,7 @@ class RemindersScreen extends StatelessWidget {
     final orders = context.watch<OrdersProvider>();
     final workforce = context.watch<WorkforceProvider>();
 
+    /// A list of the given orders.
     Widget card(List<Order> list, {required bool today}) => ListCard(children: [
           for (final o in list)
             ListRow(

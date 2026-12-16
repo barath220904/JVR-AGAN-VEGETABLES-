@@ -9,8 +9,10 @@ abstract final class AppTheme {
   static const double gap = 14;
   static const double radiusCard = 16;
   static const double radiusInput = 12;
+  /// Corner radius shared by the buttons.
   static const double radiusButton = 14;
 
+  /// The app's only theme. Tests pass useGoogleFonts: false to avoid font downloads.
   static ThemeData light({bool useGoogleFonts = true}) {
     final scheme = ColorScheme.fromSeed(
       seedColor: AppColors.forest,

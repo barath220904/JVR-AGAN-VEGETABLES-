@@ -11,6 +11,8 @@ import '../../orders/widgets/order_widgets.dart';
 import '../models/finance_models.dart';
 import '../providers/finance_provider.dart';
 
+/// Form for "I gave" or "I got" money with a store. The store and direction can be
+/// filled in by the screen that opens it.
 class AddMoneyEntryScreen extends StatefulWidget {
   const AddMoneyEntryScreen({super.key, this.storeId, this.gave = false});
   final String? storeId;
@@ -34,6 +36,7 @@ class _AddMoneyEntryScreenState extends State<AddMoneyEntryScreen> {
     super.dispose();
   }
 
+  /// Saves the entry and goes back.
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
@@ -61,6 +64,7 @@ class _AddMoneyEntryScreenState extends State<AddMoneyEntryScreen> {
     final amount = Money.parse(_amount.text);
     final store = _storeId == null ? null : orders.storeById(_storeId!);
 
+    /// A sentence showing what the balance will be once this is saved.
     String preview() {
       final after = finance.balanceOf(store!.id) + (_gave ? amount : -amount);
       if (after > 0) return 'After this, ${store.name} has to give you ${Money.rupees(after)}.';

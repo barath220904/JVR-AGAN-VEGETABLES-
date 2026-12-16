@@ -46,6 +46,7 @@ class Donut extends StatelessWidget {
   }
 }
 
+/// Draws the background ring and the finished part of it.
 class _DonutPainter extends CustomPainter {
   _DonutPainter(this.fraction);
   final double fraction;
@@ -90,6 +91,7 @@ class HomeHeader extends StatelessWidget {
     required this.right,
     required this.pct,
     required this.pctRoute,
+    this.doneLabel = 'Done',
   });
 
   final String title;
@@ -101,7 +103,9 @@ class HomeHeader extends StatelessWidget {
   final HomeStat right;
   final int pct;
   final String pctRoute;
+  final String doneLabel;
 
+  /// Goes to the screen behind a tile.
   void _open(BuildContext context, String route) => context.go(route);
 
   @override
@@ -145,7 +149,7 @@ class HomeHeader extends StatelessWidget {
                       children: [
                         Donut(pct: pct, size: 108, fontSize: 26),
                         const SizedBox(height: 4),
-                        const Text('Done', style: _label),
+                        Text(doneLabel, style: _label),
                       ],
                     ),
                     const SizedBox(width: 10),
@@ -162,6 +166,7 @@ class HomeHeader extends StatelessWidget {
 
   static const _label = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.muted);
 
+  /// A tile with a number and two labels.
   Widget _tile(BuildContext context, HomeStat s) => _tileBox(
         height: 106,
         onTap: () => _open(context, s.route),
@@ -179,6 +184,7 @@ class HomeHeader extends StatelessWidget {
         ],
       );
 
+  /// The white tappable box behind each tile.
   Widget _tileBox({double? width, required double height, required VoidCallback onTap, required List<Widget> children}) {
     return Material(
       color: Colors.white,
@@ -199,11 +205,14 @@ class HomeHeader extends StatelessWidget {
 
 /// Header, scrolling body and the optional pinned "New order" button.
 class HomeScaffold extends StatelessWidget {
-  const HomeScaffold({super.key, required this.header, required this.children, this.bottomBar});
+  const HomeScaffold({super.key, required this.header, required this.children, this.bottomBar, this.error});
 
   final Widget header;
   final List<Widget> children;
   final Widget? bottomBar;
+
+  /// Replaces the default [ErrorState].
+  final Widget? error;
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +230,7 @@ class HomeScaffold extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               children: gapped([
                 if (failed)
+                  error ??
                   ErrorState(onRetry: () {
                     orders.load();
                     workforce.load();
@@ -241,8 +251,9 @@ class HomeScaffold extends StatelessWidget {
 
 /// Large kilogram figure that starts a task row (`.kg`).
 class KgFigure extends StatelessWidget {
-  const KgFigure(this.kg, {super.key});
+  const KgFigure(this.kg, {super.key, this.unit = 'kg'});
   final String kg;
+  final String unit;
 
   @override
   Widget build(BuildContext context) {
@@ -258,7 +269,7 @@ class KgFigure extends StatelessWidget {
                 style: AppText.num.copyWith(fontSize: 22, height: 1, fontWeight: FontWeight.w800, letterSpacing: -0.6)),
           ),
           const SizedBox(height: 2),
-          const Text('kg', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.muted)),
+          Text(unit, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.muted)),
         ],
       ),
     );
@@ -267,13 +278,14 @@ class KgFigure extends StatelessWidget {
 
 /// Kilograms, vegetable and a detail line, with an optional trailing widget.
 class TaskRow extends StatelessWidget {
-  const TaskRow({super.key, required this.kg, required this.title, required this.subtitle, this.trailing, this.onTap});
+  const TaskRow({super.key, required this.kg, required this.title, required this.subtitle, this.trailing, this.onTap, this.unit = 'kg'});
 
   final String kg;
   final String title;
   final String subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final String unit;
 
   @override
   Widget build(BuildContext context) {
@@ -281,7 +293,7 @@ class TaskRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          KgFigure(kg),
+          KgFigure(kg, unit: unit),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

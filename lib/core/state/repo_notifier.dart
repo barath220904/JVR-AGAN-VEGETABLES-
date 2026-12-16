@@ -14,6 +14,7 @@ abstract class RepoNotifier extends ChangeNotifier {
   StreamSubscription<void>? _sub;
   bool _disposed = false;
 
+  /// Whether the screens should show a skeleton, the data or an error.
   LoadStatus status = LoadStatus.loading;
   String? error;
 
@@ -25,6 +26,8 @@ abstract class RepoNotifier extends ChangeNotifier {
   Future<void> fetch();
 
   /// Shows the skeleton while loading (first load or "Try again").
+  ///
+  /// On failure the status becomes error and [error] holds the reason.
   Future<void> load() async {
     status = LoadStatus.loading;
     error = null;
@@ -51,6 +54,7 @@ abstract class RepoNotifier extends ChangeNotifier {
     }
   }
 
+  /// Avoids notifying after dispose, when a late reply arrives.
   void _notify() {
     if (!_disposed) notifyListeners();
   }
@@ -59,6 +63,7 @@ abstract class RepoNotifier extends ChangeNotifier {
   void notifyChanged() => _notify();
 
   @override
+  /// Stops listening for changes.
   void dispose() {
     _disposed = true;
     _sub?.cancel();

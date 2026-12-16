@@ -12,6 +12,7 @@ import '../../utils/app_clock.dart';
 import '../app_exception.dart';
 import 'mock_database.dart';
 
+/// Keeps only the digits of a phone number.
 String _digits(String phone) => phone.replaceAll(RegExp(r'[^0-9]'), '');
 
 /// `9876543210` -> `98765 43210`
@@ -20,6 +21,7 @@ String _display(String phone) {
   return d.length == 10 ? '${d.substring(0, 5)} ${d.substring(5)}' : d;
 }
 
+/// Sign-in against the sample data, following the same rules as the server.
 class MockAuthRepository implements AuthRepository {
   MockAuthRepository(this.db);
   final MockDatabase db;
@@ -86,6 +88,7 @@ class MockAuthRepository implements AuthRepository {
       });
 }
 
+/// Orders in memory.
 class MockOrderRepository implements OrderRepository {
   MockOrderRepository(this.db);
   final MockDatabase db;
@@ -127,6 +130,7 @@ class MockOrderRepository implements OrderRepository {
         return order;
       });
 
+  /// Changes one line and announces it.
   void _updateItem(String itemId, OrderItem Function(OrderItem) change) {
     final at = db.orders.indexWhere((o) => o.items.any((i) => i.id == itemId));
     if (at < 0) throw const AppException('This order was cancelled.');
@@ -149,6 +153,7 @@ class MockOrderRepository implements OrderRepository {
       });
 }
 
+/// The team in memory, with the server's checks.
 class MockWorkforceRepository implements WorkforceRepository {
   MockWorkforceRepository(this.db);
   final MockDatabase db;
@@ -194,6 +199,7 @@ class MockWorkforceRepository implements WorkforceRepository {
       });
 }
 
+/// Money data in memory.
 class MockFinanceRepository implements FinanceRepository {
   MockFinanceRepository(this.db);
   final MockDatabase db;
@@ -220,6 +226,7 @@ class MockFinanceRepository implements FinanceRepository {
       });
 }
 
+/// Profile and backups in memory.
 class MockSettingsRepository implements SettingsRepository {
   MockSettingsRepository(this.db);
   final MockDatabase db;

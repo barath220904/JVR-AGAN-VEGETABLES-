@@ -31,6 +31,7 @@ class WhiteAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String title;
   final bool showBack;
   final VoidCallback? onBack;
+  /// Widgets shown at the right end, such as a status badge.
   final List<Widget> actions;
 
   /// Tab-root screens use the larger 22 px title with no back button.
@@ -41,6 +42,7 @@ class WhiteAppBar extends StatelessWidget implements PreferredSizeWidget {
   Size get preferredSize => const Size.fromHeight(65);
 
   @override
+  /// Draws the bar with dark status bar icons, inside the safe area.
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,

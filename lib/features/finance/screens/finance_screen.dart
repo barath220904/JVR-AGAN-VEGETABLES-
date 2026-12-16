@@ -11,6 +11,7 @@ import '../../../core/widgets/widgets.dart';
 import '../../orders/providers/orders_provider.dart';
 import '../providers/finance_provider.dart';
 
+/// The two views of the screen.
 enum _Tab {
   stores('Stores'),
   expenses('My expenses');
@@ -19,6 +20,7 @@ enum _Tab {
   final String label;
 }
 
+/// Owner's money overview: store balances, or business expenses.
 class FinanceScreen extends StatefulWidget {
   const FinanceScreen({super.key});
 
@@ -35,6 +37,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     final orders = context.watch<OrdersProvider>();
     final stores = _tab == _Tab.stores;
 
+    /// Two summary figures side by side.
     Widget totals(String a, String aLabel, Color? aColor, String b, String bLabel, Color? bColor) => Row(
           children: [
             Expanded(child: KpiCard(label: aLabel, value: a, valueColor: aColor, centered: true)),

@@ -3,6 +3,7 @@ import '../models/app_user.dart';
 
 /// Decides which screens each role may open. Used by the router's redirect.
 abstract final class AccessPolicy {
+  /// True for the page itself or anything below it.
   static bool _under(String path, String base) => path == base || path.startsWith('$base/');
 
   static bool _workerOnly(String path) =>

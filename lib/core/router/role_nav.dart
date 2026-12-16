@@ -1,13 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../features/auth/models/app_user.dart';
+import '../l10n/tr.dart';
 import '../theme/app_colors.dart';
 import '../widgets/app_icons.dart';
 import 'routes.dart';
 
+/// One button of the bottom bar. [tamil] is shown when Tamil is on.
 class NavItem {
-  const NavItem(this.label, this.icon, this.route);
+  const NavItem(this.label, this.icon, this.route, {this.tamil});
   final String label;
+  final String? tamil;
   final String icon;
   final String route;
 }
@@ -19,14 +22,15 @@ abstract final class RoleNav {
   static const _reports = NavItem('Reports', AppIcons.activity, Routes.reports);
   static const _more = NavItem('More', AppIcons.grid, Routes.more);
 
+  /// The buttons for a role, left to right.
   static List<NavItem> items(UserRole role) => switch (role) {
         UserRole.owner => const [_home, _orders, _reports, NavItem('Finance', AppIcons.wallet, Routes.finance), _more],
         UserRole.manager => const [_home, _orders, _reports, _more],
         UserRole.worker => const [
-            _home,
-            NavItem('My Tasks', AppIcons.tasks, Routes.myTasks),
-            NavItem('Notifications', AppIcons.bell, Routes.workerNotifications),
-            NavItem('Profile', AppIcons.user, Routes.profile),
+            NavItem('Home', AppIcons.home, Routes.home, tamil: 'முகப்பு'),
+            NavItem('My Tasks', AppIcons.tasks, Routes.myTasks, tamil: 'வேலைகள்'),
+            NavItem('Notifications', AppIcons.bell, Routes.workerNotifications, tamil: 'அறிவிப்பு'),
+            NavItem('Profile', AppIcons.user, Routes.profile, tamil: 'சுயவிவரம்'),
           ],
       };
 
@@ -70,6 +74,7 @@ class RoleNavBar extends StatelessWidget {
   }
 }
 
+/// One button: icon over label, highlighted when its screen is showing.
 class _Tab extends StatelessWidget {
   const _Tab({required this.item, required this.on, required this.onTap});
   final NavItem item;
@@ -79,10 +84,11 @@ class _Tab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = on ? AppColors.forest : AppColors.muted;
+    final label = Tr.of(context)(item.label, item.tamil ?? item.label);
     return Semantics(
       button: true,
       selected: on,
-      label: item.label,
+      label: label,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: onTap,
@@ -96,7 +102,7 @@ class _Tab extends StatelessWidget {
             children: [
               AppIcon(item.icon, size: 22, color: color),
               const SizedBox(height: 3),
-              Text(item.label,
+              Text(label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color)),

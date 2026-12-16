@@ -10,6 +10,7 @@ import '../../orders/widgets/order_widgets.dart';
 import '../models/worker.dart';
 import '../providers/workforce_provider.dart';
 
+/// Add or edit a team member, change their role, reset their PIN or remove them.
 class WorkerFormScreen extends StatefulWidget {
   const WorkerFormScreen({super.key, this.workerId});
 
@@ -24,6 +25,7 @@ class _WorkerFormScreenState extends State<WorkerFormScreen> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  /// The values being edited.
   Worker _draft = const Worker(id: '', name: '', phone: '');
   bool _filled = false;
   bool _saving = false;
@@ -35,6 +37,7 @@ class _WorkerFormScreenState extends State<WorkerFormScreen> {
     super.dispose();
   }
 
+  /// Validates and saves.
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -47,6 +50,8 @@ class _WorkerFormScreenState extends State<WorkerFormScreen> {
     goBack(context, fallback: Routes.workers);
   }
 
+  /// Switches between worker and manager after confirming. Someone with unfinished
+  /// tasks cannot become a manager.
   Future<void> _changeRole(Worker w) async {
     final toManager = !w.isManager;
     final ok = await showConfirmSheet(
@@ -72,6 +77,7 @@ class _WorkerFormScreenState extends State<WorkerFormScreen> {
     if (saved && mounted) setState(() => _draft = _draft.copyWith(isManager: toManager));
   }
 
+  /// Clears the PIN after confirming.
   Future<void> _resetPin(Worker w) async {
     final ok = await showConfirmSheet(
       context,
@@ -87,6 +93,7 @@ class _WorkerFormScreenState extends State<WorkerFormScreen> {
     }
   }
 
+  /// Removes the person after confirming.
   Future<void> _remove(Worker w) async {
     final ok = await showConfirmSheet(
       context,

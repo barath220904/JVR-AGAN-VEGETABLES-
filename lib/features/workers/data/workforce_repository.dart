@@ -1,6 +1,7 @@
 import '../../../core/data/change_source.dart';
 import '../models/worker.dart';
 
+/// Team members.
 abstract class WorkforceRepository implements ChangeSource {
   Future<List<Worker>> fetchWorkers();
 

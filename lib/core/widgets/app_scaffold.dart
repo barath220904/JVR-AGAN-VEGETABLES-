@@ -43,6 +43,8 @@ class ActionBar extends StatelessWidget {
 
 /// Standard screen: app bar, scrolling content with 16 px padding, optional
 /// floating action button and bottom action bar.
+///
+/// Screens pass their content as a list; spacing between items is added for them.
 class AppScaffold extends StatelessWidget {
   const AppScaffold({
     super.key,

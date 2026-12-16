@@ -8,6 +8,7 @@ enum UserRole {
   final String label;
 }
 
+/// The signed-in person.
 class AppUser {
   const AppUser({required this.name, required this.phone, required this.role, this.workerId});
 
@@ -20,5 +21,6 @@ class AppUser {
   /// Set for managers and workers: the worker record behind this login.
   final String? workerId;
 
+  /// Used in the home screen greeting.
   String get firstName => name.split(' ').first;
 }

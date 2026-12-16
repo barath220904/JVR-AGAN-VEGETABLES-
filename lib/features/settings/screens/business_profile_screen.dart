@@ -10,6 +10,7 @@ import '../../../core/widgets/widgets.dart';
 import '../models/settings_models.dart';
 import '../providers/settings_provider.dart';
 
+/// The owner edits the business details.
 class BusinessProfileScreen extends StatefulWidget {
   const BusinessProfileScreen({super.key});
 
@@ -25,6 +26,7 @@ class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
   final _address = TextEditingController();
   final _gstin = TextEditingController();
   AppLanguage _language = AppLanguage.english;
+  /// Set once the saved profile has been copied into the fields, so typing is not overwritten.
   bool _filled = false;
   bool _saving = false;
 
@@ -36,6 +38,7 @@ class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
     super.dispose();
   }
 
+  /// Copies the saved profile into the fields.
   void _fill(BusinessProfile p) {
     _name.text = p.name;
     _owner.text = p.ownerName;
@@ -46,6 +49,7 @@ class _BusinessProfileScreenState extends State<BusinessProfileScreen> {
     _filled = true;
   }
 
+  /// Validates and saves the form.
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _saving = true);

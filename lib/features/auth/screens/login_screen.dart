@@ -13,6 +13,8 @@ import '../data/auth_repository.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/auth_scaffold.dart';
 
+/// Sign in. The mobile number is entered first and the server's answer decides what
+/// is asked next: owner password, PIN, a new PIN, or joining the team.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -23,6 +25,7 @@ class LoginScreen extends StatefulWidget {
 /// What the server told us to ask for after the mobile number.
 enum _Step { phone, ownerLogin, memberLogin, setPin, join }
 
+/// Holds the form fields and the current step.
 class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
   final _phone = TextEditingController();
@@ -39,12 +42,14 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  /// Moves to another step with the secret fields emptied.
   void _goTo(_Step step) {
     _password.clear();
     _confirm.clear();
     setState(() => _step = step);
   }
 
+  /// Validates the form and does the action for the current step, then goes Home on success.
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
     if (!_form.currentState!.validate()) return;
@@ -78,12 +83,14 @@ class _LoginScreenState extends State<LoginScreen> {
     if (ok && mounted) context.go(Routes.home);
   }
 
+  /// Editing the number starts over, because the step belonged to the old number.
   void _phoneChanged() {
     context.read<AuthProvider>().clearError();
     if (_step != _Step.phone) setState(() => _step = _Step.phone);
   }
 
   @override
+  /// Chooses the title, hint and button text for the step.
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final (title, hint, button) = switch (_step) {

@@ -13,6 +13,7 @@ import '../services/report_export.dart';
 import '../services/report_service.dart';
 import '../services/xlsx_writer.dart';
 
+/// Daily or monthly view.
 enum _Tab {
   daily('Daily'),
   monthly('Monthly');
@@ -21,6 +22,7 @@ enum _Tab {
   final String label;
 }
 
+/// Packing figures on screen, with Excel downloads for the day and the month.
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
 
@@ -32,6 +34,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   _Tab _tab = _Tab.daily;
   bool _exporting = false;
 
+  /// Builds the Excel file and opens the share sheet.
   Future<void> _export(ReportFile file) async {
     setState(() => _exporting = true);
     try {

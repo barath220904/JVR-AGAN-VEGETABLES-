@@ -1,20 +1,24 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/l10n/tr.dart';
 import '../../../core/widgets/widgets.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../../orders/providers/orders_provider.dart';
 import 'worker_task_cards.dart';
 
+/// The three lists, with their English and Tamil labels.
 enum _Tab {
-  todo('To do'),
-  completed('Completed'),
-  upcoming('Upcoming');
+  todo('To do', 'செய்ய'),
+  completed('Completed', 'முடிந்தவை'),
+  upcoming('Upcoming', 'வருபவை');
 
-  const _Tab(this.label);
+  const _Tab(this.label, this.tamil);
   final String label;
+  final String tamil;
 }
 
+/// The worker's tasks: to do, completed and upcoming.
 class MyTasksScreen extends StatefulWidget {
   const MyTasksScreen({super.key});
 
@@ -27,6 +31,7 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = Tr.of(context);
     final orders = context.watch<OrdersProvider>();
     final mine = orders.tasksOf(context.watch<AuthProvider>().user?.workerId);
     final list = mine
@@ -38,20 +43,24 @@ class _MyTasksScreenState extends State<MyTasksScreen> {
         .toList();
 
     return AppScaffold(
-      appBar: const WhiteAppBar(title: 'My tasks', showBack: false, large: true),
+      appBar: WhiteAppBar(title: tr('My tasks', 'என் வேலைகள்'), showBack: false, large: true),
       onRefresh: orders.refresh,
       children: [
         SegmentedTabs<_Tab>(
           values: _Tab.values,
-          labelOf: (t) => t.label,
+          labelOf: (t) => tr(t.label, t.tamil),
           selected: _tab,
           onChanged: (t) => setState(() => _tab = t),
         ),
         AsyncSection(
           status: orders.status,
           onRetry: orders.load,
+          error: tr.error(orders.load),
           builder: (context) => list.isEmpty
-              ? const EmptyState(icon: AppIcons.tasks, title: 'Nothing here', message: 'New tasks will show up here.')
+              ? EmptyState(
+                  icon: AppIcons.tasks,
+                  title: tr('Nothing here', 'எதுவும் இல்லை'),
+                  message: tr('New tasks will show up here.', 'புதிய வேலைகள் இங்கே காட்டப்படும்.'))
               : _tab == _Tab.todo
                   ? Column(children: gapped([for (final t in list) OpenTaskCard(t)]))
                   : TaskListCard(tasks: list, later: _tab == _Tab.upcoming),

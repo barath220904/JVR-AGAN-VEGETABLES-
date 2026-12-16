@@ -11,6 +11,7 @@ import '../../workers/providers/workforce_provider.dart';
 import '../models/order.dart';
 import '../providers/orders_provider.dart';
 
+/// Filter chips above the list.
 enum _Filter {
   all('All'),
   toPack('To pack'),
@@ -22,6 +23,7 @@ enum _Filter {
   bool matches(Order o) => this == all || (this == packed) == o.isPacked;
 }
 
+/// All orders, searchable and grouped by day.
 class OrderListScreen extends StatefulWidget {
   const OrderListScreen({super.key});
 
@@ -33,6 +35,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
   _Filter _filter = _Filter.all;
   String _query = '';
 
+  /// Applies the chip and the search text (store or vegetable).
   bool _matches(Order o) {
     if (!_filter.matches(o)) return false;
     final q = _query.trim().toLowerCase();
@@ -94,6 +97,7 @@ class _OrderListScreenState extends State<OrderListScreen> {
   }
 }
 
+/// Summary of one order; tap to open it.
 class _OrderCard extends StatelessWidget {
   const _OrderCard(this.order);
   final Order order;

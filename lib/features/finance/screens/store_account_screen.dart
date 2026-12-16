@@ -11,6 +11,7 @@ import '../../../core/widgets/widgets.dart';
 import '../../orders/providers/orders_provider.dart';
 import '../providers/finance_provider.dart';
 
+/// One store's balance and statement, with buttons to add an entry.
 class StoreAccountScreen extends StatelessWidget {
   const StoreAccountScreen({super.key, required this.storeId});
   final String storeId;
@@ -22,6 +23,7 @@ class StoreAccountScreen extends StatelessWidget {
     final balance = finance.balanceOf(storeId);
     final statement = finance.statement(storeId);
 
+    /// Opens the entry form with this store already chosen.
     void entry({required bool gave}) => context.push(Routes.moneyEntry(storeId: storeId, gave: gave));
 
     return AppScaffold(

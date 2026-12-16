@@ -19,6 +19,7 @@ enum BannerTone {
   final Color fg;
 }
 
+/// [text] may mix bold and normal parts; use [StatBanner.simple] for the usual case.
 class StatBanner extends StatelessWidget {
   const StatBanner({super.key, required this.tone, required this.icon, required this.text});
 
@@ -99,6 +100,7 @@ class Skeleton extends StatefulWidget {
   State<Skeleton> createState() => _SkeletonState();
 }
 
+/// Slides a lighter band across the block, over and over.
 class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))
     ..repeat();
@@ -176,19 +178,27 @@ class SkeletonRows extends StatelessWidget {
 
 /// Error state with a retry action.
 class ErrorState extends StatelessWidget {
-  const ErrorState({super.key, required this.onRetry, this.message = 'No internet. Your data is safe. Try again when connected.'});
+  const ErrorState({
+    super.key,
+    required this.onRetry,
+    this.title = 'Could not load.',
+    this.message = 'No internet. Your data is safe. Try again when connected.',
+    this.retryLabel = 'Try again',
+  });
 
   final VoidCallback onRetry;
+  final String title;
   final String message;
+  final String retryLabel;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        StatBanner.simple(tone: BannerTone.error, icon: AppIcons.alert, bold: 'Could not load.', message: message),
+        StatBanner.simple(tone: BannerTone.error, icon: AppIcons.alert, bold: title, message: message),
         const SizedBox(height: 12),
-        AppButton(label: 'Try again', onPressed: onRetry, kind: ButtonKind.outline, small: true, fill: false),
+        AppButton(label: retryLabel, onPressed: onRetry, kind: ButtonKind.outline, small: true, fill: false),
       ],
     );
   }
@@ -196,12 +206,15 @@ class ErrorState extends StatelessWidget {
 
 /// Switches between skeleton, error and content based on [status].
 class AsyncSection extends StatelessWidget {
-  const AsyncSection({super.key, required this.status, required this.onRetry, required this.builder, this.skeletonRows = 4});
+  const AsyncSection({super.key, required this.status, required this.onRetry, required this.builder, this.skeletonRows = 4, this.error});
 
   final LoadStatus status;
   final VoidCallback onRetry;
   final WidgetBuilder builder;
   final int skeletonRows;
+
+  /// Replaces the default [ErrorState].
+  final Widget? error;
 
   @override
   Widget build(BuildContext context) {
@@ -209,7 +222,7 @@ class AsyncSection extends StatelessWidget {
       case LoadStatus.loading:
         return SkeletonRows(count: skeletonRows);
       case LoadStatus.error:
-        return ErrorState(onRetry: onRetry);
+        return error ?? ErrorState(onRetry: onRetry);
       case LoadStatus.ready:
         return builder(context);
     }
@@ -218,6 +231,7 @@ class AsyncSection extends StatelessWidget {
 
 /// Dark floating toast (`.toast.ok`) shown through the ScaffoldMessenger.
 abstract final class AppToast {
+  /// Replaces any visible toast with a new one, optionally with an action button.
   static void show(BuildContext context, String message, {String? actionLabel, VoidCallback? onAction, bool success = true}) {
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
@@ -247,6 +261,7 @@ abstract final class AppToast {
     );
   }
 
+  /// A toast marked with the warning icon.
   static void error(BuildContext context, String message) => show(context, message, success: false);
 }
 
@@ -299,6 +314,8 @@ Future<bool> showConfirmSheet(
 }
 
 /// Centered success dialog with one primary and optional secondary action.
+///
+/// Cannot be dismissed by tapping outside, so the user has to choose a button.
 Future<void> showSuccessDialog(
   BuildContext context, {
   required String title,

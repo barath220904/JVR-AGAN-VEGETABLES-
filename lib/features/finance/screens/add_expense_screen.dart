@@ -10,6 +10,7 @@ import '../../orders/widgets/order_widgets.dart';
 import '../models/finance_models.dart';
 import '../providers/finance_provider.dart';
 
+/// Form for recording a business expense.
 class AddExpenseScreen extends StatefulWidget {
   const AddExpenseScreen({super.key});
 
@@ -30,6 +31,7 @@ class _AddExpenseScreenState extends State<AddExpenseScreen> {
     super.dispose();
   }
 
+  /// Saves the expense, confirms it and returns to Finance.
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);

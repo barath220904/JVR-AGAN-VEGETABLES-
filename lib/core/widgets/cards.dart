@@ -5,6 +5,7 @@ import '../theme/app_text.dart';
 import '../theme/app_theme.dart';
 import 'app_icons.dart';
 
+/// The soft double shadow shared by all cards.
 const _cardShadow = [
   BoxShadow(color: Color(0x0F10281C), blurRadius: 2, offset: Offset(0, 1)),
   BoxShadow(color: Color(0x0D10281C), blurRadius: 16, offset: Offset(0, 6)),
@@ -60,6 +61,7 @@ class AppCard extends StatelessWidget {
   }
 }
 
+/// Paints the dashed outline used by empty states.
 class _DashedBorder extends CustomPainter {
   _DashedBorder({required this.radius});
   final double radius;
@@ -182,6 +184,8 @@ class HeroCard extends StatelessWidget {
 }
 
 /// Tinted square icon holder (`.ic`).
+///
+/// Background and icon colour pairs for [IconBox].
 enum IconTone {
   green(AppColors.emerald50, AppColors.forest),
   blue(AppColors.blue50, AppColors.blueText),
@@ -195,6 +199,7 @@ enum IconTone {
   final Color fg;
 }
 
+/// A rounded square, or circle, holding one icon.
 class IconBox extends StatelessWidget {
   const IconBox(this.icon, {super.key, this.tone = IconTone.green, this.size = 40, this.iconSize = 20, this.circle = false});
 
@@ -236,6 +241,7 @@ class Avatar extends StatelessWidget {
       : background = AppColors.track,
         foreground = AppColors.greyText;
 
+  /// Up to two initials for a name, shown inside the avatar.
   static String initialsOf(String name) {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
     if (parts.isEmpty) return '?';

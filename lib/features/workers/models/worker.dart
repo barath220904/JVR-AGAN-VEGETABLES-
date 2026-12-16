@@ -1,3 +1,4 @@
+/// The kind of work a person does. Separate from the login role.
 enum WorkRole {
   loader('Loader'),
   weigher('Weigher'),
@@ -9,6 +10,7 @@ enum WorkRole {
   final String label;
 }
 
+/// One team member.
 class Worker {
   const Worker({
     required this.id,
@@ -31,6 +33,7 @@ class Worker {
   /// Managers create orders, assign workers and see reports.
   final bool isManager;
 
+  /// A changed copy.
   Worker copyWith({String? id, String? name, String? phone, WorkRole? role, bool? canLogin, bool? onDuty, bool? isManager}) =>
       Worker(
         id: id ?? this.id,

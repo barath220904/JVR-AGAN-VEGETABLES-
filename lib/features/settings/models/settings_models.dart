@@ -1,3 +1,5 @@
+/// Business-wide language setting saved with the profile.
+/// The worker screens do not use it; see LanguageProvider.
 enum AppLanguage {
   english('English'),
   tamil('தமிழ்');
@@ -6,6 +8,7 @@ enum AppLanguage {
   final String label;
 }
 
+/// Details of the business.
 class BusinessProfile {
   const BusinessProfile({
     required this.name,
@@ -24,8 +27,10 @@ class BusinessProfile {
   final AppLanguage language;
 }
 
+/// How a backup attempt ended.
 enum BackupOutcome { success, retried, failed }
 
+/// One row of the backup history.
 class BackupRecord {
   const BackupRecord({required this.at, required this.note, required this.outcome});
   final DateTime at;

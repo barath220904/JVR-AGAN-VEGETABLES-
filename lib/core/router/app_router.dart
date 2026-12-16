@@ -39,12 +39,14 @@ GoRouter buildRouter({required AuthProvider auth, String? initialLocation}) {
   final rootKey = GlobalKey<NavigatorState>(debugLabel: 'root');
   final shellKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
 
+  /// A full screen page that covers the bottom navigation.
   GoRoute root(String path, Widget Function(GoRouterState s) build) => GoRoute(
         path: path,
         parentNavigatorKey: rootKey,
         builder: (context, state) => build(state),
       );
 
+  /// A page inside the bottom navigation, switched without an animation.
   GoRoute tab(String path, Widget Function(GoRouterState s) build) => GoRoute(
         path: path,
         pageBuilder: (context, state) => NoTransitionPage<void>(key: state.pageKey, child: build(state)),
@@ -54,6 +56,7 @@ GoRouter buildRouter({required AuthProvider auth, String? initialLocation}) {
     navigatorKey: rootKey,
     initialLocation: initialLocation ?? Routes.login,
     refreshListenable: auth,
+    /// Runs on every navigation and whenever the sign-in state changes.
     redirect: (context, state) {
       final path = state.uri.path;
       final signedOutPage = path == Routes.login;

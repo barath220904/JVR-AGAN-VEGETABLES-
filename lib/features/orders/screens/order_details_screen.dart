@@ -13,6 +13,7 @@ import '../models/order.dart';
 import '../providers/orders_provider.dart';
 import '../widgets/order_widgets.dart';
 
+/// One order: its vegetables, who packs each, and for the owner, cancelling.
 class OrderDetailsScreen extends StatefulWidget {
   const OrderDetailsScreen({super.key, required this.orderId});
   final String orderId;
@@ -25,6 +26,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
   /// Item whose worker chips are open.
   String? _editing;
 
+  /// Asks first, then cancels and goes back.
   Future<void> _cancel(Order order) async {
     final ok = await showConfirmSheet(
       context,
@@ -49,6 +51,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
     final order = orders.byId(widget.orderId);
     final phone = order == null ? '' : orders.storeByName(order.storeName)?.phone ?? '';
 
+    /// A small icon followed by text.
     Widget iconLine(String icon, String text) => Row(
           children: [
             AppIcon(icon, size: 16, color: AppColors.muted),
@@ -57,6 +60,7 @@ class _OrderDetailsScreenState extends State<OrderDetailsScreen> {
           ],
         );
 
+    /// When the order was taken and when it is to be packed.
     String placed(Order o) {
       final on = AppDates.sameDay(o.placedAt, o.packDate) && o.daysAhead == 0 ? 'today' : AppDates.dayMonth(o.placedAt);
       final pack = o.daysAhead == 0 ? 'today' : AppDates.dowDayMonth(o.packDate);

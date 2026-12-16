@@ -17,6 +17,8 @@ enum BadgeTone {
 }
 
 /// Rounded status pill. Status is always shown with a label, never colour alone.
+///
+/// [label] is the text and [tone] the colour pair; [background] and [foreground] override it.
 class StatusBadge extends StatelessWidget {
   const StatusBadge(this.label, this.tone, {super.key, this.small = false, this.background, this.foreground});
 

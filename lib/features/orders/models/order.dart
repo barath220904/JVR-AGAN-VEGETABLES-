@@ -1,6 +1,7 @@
 import '../../../core/utils/date_format.dart';
 import '../../../core/utils/money.dart';
 
+/// A shop or mess that places orders.
 class Store {
   const Store({required this.id, required this.name, this.phone = ''});
   final String id;
@@ -23,6 +24,7 @@ class OrderItem {
   /// `Tomato 100 kg`
   String get shortText => '$vegetable $kgText kg';
 
+  /// A changed copy. Use [clearWorker] to remove the worker, since passing null keeps them.
   OrderItem copyWith({String? workerId, bool clearWorker = false, bool? packed}) => OrderItem(
         id: id,
         vegetable: vegetable,
@@ -32,6 +34,7 @@ class OrderItem {
       );
 }
 
+/// One store's order for one packing day.
 class Order {
   const Order({
     required this.id,
@@ -50,8 +53,10 @@ class Order {
   final DateTime packDate;
   final DateTime placedAt;
 
+  /// True when every line is packed.
   bool get isPacked => items.every((i) => i.packed);
 
+  /// 0 is today, positive is later, negative is overdue.
   int get daysAhead => AppDates.daysFromToday(packDate);
 
   /// The day the order is listed as due tomorrow on the Reminders screen.
@@ -64,6 +69,7 @@ class Order {
     return base;
   }
 
+  /// The same order with different lines.
   Order withItems(List<OrderItem> next) =>
       Order(id: id, storeName: storeName, items: next, packDate: packDate, placedAt: placedAt);
 }

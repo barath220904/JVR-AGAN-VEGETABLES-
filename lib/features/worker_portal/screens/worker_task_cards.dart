@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/l10n/tr.dart';
 import '../../../core/router/routes.dart';
 import '../../../core/utils/date_format.dart';
 import '../../../core/widgets/widgets.dart';
@@ -8,13 +9,14 @@ import '../../home/widgets/home_widgets.dart';
 import '../../orders/providers/orders_provider.dart';
 import 'task_confirm.dart';
 
-String taskDetail(Task t) {
-  final date = AppDates.dowDayMonth(t.order.packDate);
+/// The second line of a task: the store and when it is due.
+String taskDetail(Task t, Tr tr) {
+  final date = tr.dowDayMonth(t.order.packDate);
   final when = t.order.daysAhead > 0
-      ? 'For $date'
+      ? tr('For $date', '$date அன்று')
       : t.order.daysAhead < 0 && !t.item.packed
-          ? 'Was due $date'
-          : t.order.whenText;
+          ? tr('Was due $date', '$date அன்றே முடிக்க வேண்டியது')
+          : tr(t.order.whenText, 'ஆர்டர் நேரம் ${AppDates.time(t.order.placedAt)}');
   return '${t.order.storeName} · $when';
 }
 
@@ -25,18 +27,20 @@ class OpenTaskCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tr = Tr.of(context);
     return AppCard(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
       child: Column(
         children: [
           TaskRow(
             kg: task.item.kgText,
-            title: task.item.vegetable,
-            subtitle: taskDetail(task),
+            title: tr.vegetable(task.item.vegetable),
+            unit: tr.kg,
+            subtitle: taskDetail(task, tr),
             trailing: const AppIcon(AppIcons.right, size: 18),
             onTap: () => context.push(Routes.myTask(task.item.id)),
           ),
-          AppButton(label: 'Mark completed', icon: AppIcons.check, onPressed: () => confirmCompleted(context, task)),
+          AppButton(label: tr('Mark completed', 'முடிந்தது என குறி'), icon: AppIcons.check, onPressed: () => confirmCompleted(context, task)),
         ],
       ),
     );
@@ -51,15 +55,17 @@ class TaskListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tr = Tr.of(context);
     return ListCard(children: [
       for (final t in tasks)
         TaskRow(
           kg: t.item.kgText,
-          title: t.item.vegetable,
-          subtitle: taskDetail(t),
+          title: tr.vegetable(t.item.vegetable),
+          unit: tr.kg,
+          subtitle: taskDetail(t, tr),
           trailing: later
-              ? const StatusBadge('Later', BadgeTone.pending)
-              : const StatusBadge('Completed', BadgeTone.done),
+              ? StatusBadge(tr('Later', 'பிறகு'), BadgeTone.pending)
+              : StatusBadge(tr('Completed', 'முடிந்தது'), BadgeTone.done),
           onTap: () => context.push(Routes.myTask(t.item.id)),
         ),
     ]);

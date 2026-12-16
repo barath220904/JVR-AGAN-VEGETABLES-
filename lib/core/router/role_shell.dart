@@ -13,6 +13,7 @@ class RoleShell extends StatelessWidget {
   final Widget child;
 
   @override
+  /// Puts the role's bottom bar under the current screen.
   Widget build(BuildContext context) {
     final role = context.watch<AuthProvider>().role;
     if (role == null) return child;

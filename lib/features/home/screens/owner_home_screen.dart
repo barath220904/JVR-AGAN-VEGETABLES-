@@ -15,6 +15,7 @@ import '../../reports/services/report_service.dart';
 import '../../workers/providers/workforce_provider.dart';
 import '../widgets/home_widgets.dart';
 
+/// The owner's home: today's progress, unfinished work, coming orders and the week chart.
 class OwnerHomeScreen extends StatelessWidget {
   const OwnerHomeScreen({super.key});
 
@@ -86,6 +87,7 @@ class OwnerHomeScreen extends StatelessWidget {
   }
 }
 
+/// A section heading with a short note beside it.
 class _SectionWithNote extends StatelessWidget {
   const _SectionWithNote(this.title, this.note);
   final String title;

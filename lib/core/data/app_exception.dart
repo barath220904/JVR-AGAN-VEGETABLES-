@@ -6,10 +6,12 @@ class AppException implements Exception {
   String toString() => message;
 }
 
+/// The server could not be reached.
 class NetworkException extends AppException {
   const NetworkException([super.message = 'No internet. Your entry is kept. Try again when connected.']);
 }
 
+/// The sign-in was wrong or the session is no longer valid.
 class AuthException extends AppException {
   const AuthException([super.message = 'Wrong mobile number or password']);
 }

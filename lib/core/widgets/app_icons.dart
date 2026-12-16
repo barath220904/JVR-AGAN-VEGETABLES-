@@ -64,6 +64,7 @@ class AppIcon extends StatelessWidget {
   final double size;
   final Color? color;
 
+  /// Parsed paths are kept so each icon string is parsed only once.
   static final Map<String, Path> _cache = {};
 
   static Path _parsed(String d) => _cache.putIfAbsent(d, () => parseSvgPathData(d));
@@ -80,6 +81,7 @@ class AppIcon extends StatelessWidget {
   }
 }
 
+/// Strokes the path, scaled from its 24x24 box to the requested size.
 class _IconPainter extends CustomPainter {
   _IconPainter(this.path, this.color);
   final Path path;

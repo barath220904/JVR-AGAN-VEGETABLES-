@@ -8,6 +8,8 @@ import 'app_exception.dart';
 
 /// Small JSON client shared by the feature repositories.
 class ApiClient {
+  /// The server address comes from --dart-define=API_BASE_URL. The default
+  /// 10.0.2.2 is how an Android emulator reaches the computer it runs on.
   ApiClient({String? baseUrl})
       : baseUrl = (baseUrl ?? const String.fromEnvironment(
           'API_BASE_URL',
@@ -16,15 +18,20 @@ class ApiClient {
 
   final String baseUrl;
   final HttpClient _http = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+  /// Current access token; kept in memory only, so closing the app signs out.
   String? token;
+  /// Role and worker id of the signed-in user, which decide what may be requested.
   String? role;
   String? workerId;
+  /// Set by the development switch to imitate a lost connection.
   bool offline = false;
+  /// The refresh in progress, shared by requests that fail at the same moment.
   Future<String>? _refreshing;
 
   /// Called when the server no longer accepts the session, so the app can return to sign-in.
   void Function()? onSessionExpired;
 
+  /// Shorthands for [request], one per HTTP method.
   Future<dynamic> get(String path, {Map<String, String>? query}) => request('GET', path, query: query);
 
   Future<dynamic> post(String path, {Object? body, bool authenticated = true}) =>
@@ -36,6 +43,10 @@ class ApiClient {
 
   Future<dynamic> delete(String path) => request('DELETE', path);
 
+  /// Sends a request and returns the decoded JSON (null for an empty reply).
+  ///
+  /// On 401 it renews the token once and retries. Every failure is turned into an
+  /// [AppException] (or [NetworkException] / [AuthException]) with a message fit to show.
   Future<dynamic> request(String method, String path,
       {Object? body, Map<String, String>? query, bool authenticated = true, bool allowRefresh = true}) async {
     try {
@@ -92,6 +103,7 @@ class ApiClient {
     }
   }
 
+  /// Makes sure only one token refresh runs at a time.
   Future<String> _refreshSession() {
     final current = _refreshing;
     if (current != null) return current;
@@ -100,6 +112,7 @@ class ApiClient {
     return next.whenComplete(() => _refreshing = null);
   }
 
+  /// Asks the server for a new token and picks up any change of role.
   Future<String> _performRefresh() async {
     final renewed = await request('POST', '/auth/refresh', allowRefresh: false);
     role = renewed['user']['role'] as String? ?? role;
@@ -107,6 +120,8 @@ class ApiClient {
     return renewed['token'] as String;
   }
 
+  /// Pulls a readable message out of an error reply, including FastAPI's
+  /// validation list format.
   String? _message(dynamic data) {
     if (data is! Map) return null;
     final detail = data['detail'] ?? data['message'];
@@ -118,6 +133,7 @@ class ApiClient {
     return null;
   }
 
+  /// Forgets the signed-in user.
   void clearSession() {
     token = null;
     role = null;

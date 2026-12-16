@@ -10,8 +10,10 @@ class DevTools extends ChangeNotifier {
   final bool Function() _get;
   final void Function(bool) _set;
 
+  /// Whether requests are currently being made to fail.
   bool get simulateOffline => _get();
 
+  /// Flips the pretend offline state.
   void toggleOffline() {
     _set(!_get());
     notifyListeners();

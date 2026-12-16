@@ -14,6 +14,8 @@ import '../utils/app_clock.dart';
 import 'api_client.dart';
 import 'app_exception.dart';
 
+/// Small converters from decoded JSON to Dart types. Ids are kept as text and
+/// times are shown in the phone's local zone.
 Map<String, dynamic> _map(dynamic value) => Map<String, dynamic>.from(value as Map);
 List<dynamic> _list(dynamic value) => value as List<dynamic>;
 String _id(dynamic value) => value.toString();
@@ -24,6 +26,7 @@ DateTime _date(dynamic value) {
 double _number(dynamic value) => (value as num).toDouble();
 int _integer(dynamic value) => (value as num).round();
 
+/// Builds the signed-in user and records role and worker id on the client.
 AppUser _parseUser(Map<String, dynamic> json, ApiClient api) {
   final role = switch (json['role']) {
     'owner' => UserRole.owner,
@@ -40,6 +43,7 @@ AppUser _parseUser(Map<String, dynamic> json, ApiClient api) {
   );
 }
 
+/// A team member; an unknown kind of work falls back to loader.
 Worker _parseWorker(Map<String, dynamic> json) {
   final roleName = (json['role'] ?? json['work_role'] ?? 'loader').toString().toLowerCase();
   final workRole = WorkRole.values.where((r) => r.name == roleName).firstOrNull ?? WorkRole.loader;
@@ -54,6 +58,7 @@ Worker _parseWorker(Map<String, dynamic> json) {
   );
 }
 
+/// An order. The visible order number is used as the app's order id.
 Order _parseOrder(Map<String, dynamic> json) => Order(
       id: _id(json['number'] ?? json['id']),
       storeName: json['store_name'] as String? ?? '',
@@ -62,6 +67,7 @@ Order _parseOrder(Map<String, dynamic> json) => Order(
       items: [for (final raw in _list(json['items'] ?? const [])) _parseOrderItem(_map(raw))],
     );
 
+/// One vegetable line of an order.
 OrderItem _parseOrderItem(Map<String, dynamic> json) => OrderItem(
       id: _id(json['id']),
       vegetable: json['vegetable'] as String? ?? '',
@@ -70,6 +76,7 @@ OrderItem _parseOrderItem(Map<String, dynamic> json) => OrderItem(
       packed: json['packed'] as bool? ?? false,
     );
 
+/// Sign-in and sign-out against the backend.
 class ApiAuthRepository implements AuthRepository {
   ApiAuthRepository(this.api);
   final ApiClient api;
@@ -98,12 +105,14 @@ class ApiAuthRepository implements AuthRepository {
   Future<AppUser> setPin({required String phone, required String pin}) =>
       _session('/auth/set-pin', {'phone': _digits(phone), 'pin': pin});
 
+  /// Shared by login, join and set PIN: stores the token and returns the user.
   Future<AppUser> _session(String path, Map<String, Object?> body) async {
     final response = _map(await api.post(path, authenticated: false, body: body));
     api.token = response['token'] as String;
     return _parseUser(_map(response['user']), api);
   }
 
+  /// Removes spaces and symbols from a typed number.
   String _digits(String phone) => phone.replaceAll(RegExp(r'\D'), '');
 
   @override
@@ -122,16 +131,21 @@ class ApiAuthRepository implements AuthRepository {
   }
 }
 
+/// Orders, stores and statistics. Workers use their own endpoints and see only
+/// what concerns them.
 class ApiOrderRepository implements OrderRepository {
   ApiOrderRepository(this.api);
   final ApiClient api;
   @override
+  /// The server pushes nothing; the app polls instead.
   Stream<void> get changes => const Stream<void>.empty();
 
   /// Order number -> server id, remembered from the last list so cancelling needs no extra download.
   final Map<String, String> _serverIds = {};
 
   @override
+  /// For owner and manager, the full list. For a worker, their tasks regrouped
+  /// into orders.
   Future<List<Order>> fetchOrders() async {
     if (api.role != 'worker') {
       final rows = _list(await api.get('/orders')).map(_map).toList();
@@ -172,6 +186,7 @@ class ApiOrderRepository implements OrderRepository {
   }
 
   @override
+  /// Totals for earlier days; not available to workers.
   Future<List<DayTotal>> fetchDayTotals() async {
     if (api.role == 'worker') return const [];
     final rows = _list(await api.get('/stats/day-totals'));
@@ -182,6 +197,8 @@ class ApiOrderRepository implements OrderRepository {
   }
 
   @override
+  /// Each worker's month so far. A worker's own figures are worked out on the phone
+  /// from their tasks.
   Future<List<WorkerTotal>> fetchWorkerTotals() async {
     if (api.role == 'worker') {
       final workerId = api.workerId;
@@ -203,6 +220,7 @@ class ApiOrderRepository implements OrderRepository {
   }
 
   @override
+  /// Sends the date as YYYY-MM-DD, without a time or zone.
   Future<Order> createOrder({required String storeName, required DateTime packDate, required List<NewItem> items}) async {
     final response = _map(await api.post('/orders', body: {
       'store_name': storeName,
@@ -224,6 +242,7 @@ class ApiOrderRepository implements OrderRepository {
   }
 
   @override
+  /// The server needs its own id, so look it up from the order number first.
   Future<void> cancelOrder(String orderId) async {
     var serverId = _serverIds[orderId];
     if (serverId == null) {
@@ -235,6 +254,7 @@ class ApiOrderRepository implements OrderRepository {
   }
 }
 
+/// Team members.
 class ApiWorkforceRepository implements WorkforceRepository {
   ApiWorkforceRepository(this.api);
   final ApiClient api;
@@ -248,6 +268,7 @@ class ApiWorkforceRepository implements WorkforceRepository {
   }
 
   @override
+  /// An empty id means a new person; otherwise the existing one is updated.
   Future<void> saveWorker(Worker worker) async {
     final body = {'name': worker.name, 'phone': _digits(worker.phone), 'work_role': worker.role.name,
       'can_login': worker.canLogin, 'on_duty': worker.onDuty, 'is_manager': worker.isManager};
@@ -271,6 +292,7 @@ class ApiWorkforceRepository implements WorkforceRepository {
   String _digits(String phone) => phone.replaceAll(RegExp(r'\D'), '');
 }
 
+/// Money entries and expenses; only the owner gets data.
 class ApiFinanceRepository implements FinanceRepository {
   ApiFinanceRepository(this.api);
   final ApiClient api;
@@ -314,6 +336,7 @@ class ApiFinanceRepository implements FinanceRepository {
   }
 }
 
+/// Business profile and backups.
 class ApiSettingsRepository implements SettingsRepository {
   ApiSettingsRepository(this.api);
   final ApiClient api;

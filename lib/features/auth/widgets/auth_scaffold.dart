@@ -90,6 +90,7 @@ class PasswordField extends StatefulWidget {
   State<PasswordField> createState() => _PasswordFieldState();
 }
 
+/// Keeps whether the text is hidden.
 class _PasswordFieldState extends State<PasswordField> {
   bool _hidden = true;
 

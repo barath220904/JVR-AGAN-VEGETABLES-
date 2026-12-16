@@ -4,6 +4,8 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'app_icons.dart';
 
+/// Visual styles: filled for main actions, outline and ghost for secondary ones,
+/// danger for actions that cannot be undone.
 enum ButtonKind { primary, emerald, secondary, outline, danger, dangerOutline, ghost }
 
 /// The design's `.btn` family. 52 px high (44 px when [small]), 14 px radius.

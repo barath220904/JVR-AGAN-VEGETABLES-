@@ -9,9 +9,11 @@ import '../../../core/widgets/widgets.dart';
 import '../models/settings_models.dart';
 import '../providers/settings_provider.dart';
 
+/// Shows the last backup and lets the owner run one.
 class BackupStatusScreen extends StatelessWidget {
   const BackupStatusScreen({super.key});
 
+  /// Starts a backup and reports the result.
   Future<void> _run(BuildContext context) async {
     final s = context.read<SettingsProvider>();
     try {

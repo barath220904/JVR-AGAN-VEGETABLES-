@@ -9,6 +9,7 @@ import '../../orders/providers/orders_provider.dart';
 import '../../reports/services/report_service.dart';
 import '../providers/workforce_provider.dart';
 
+/// The team with today's progress; tap a person to edit them.
 class WorkerListScreen extends StatelessWidget {
   const WorkerListScreen({super.key});
 

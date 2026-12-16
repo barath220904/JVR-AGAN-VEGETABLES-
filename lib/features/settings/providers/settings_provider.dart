@@ -11,8 +11,10 @@ class SettingsProvider extends RepoNotifier {
   List<BackupRecord> backups = const [];
 
   bool _backingUp = false;
+  /// True while a backup is running.
   bool get isBackingUp => _backingUp;
   bool _justBackedUp = false;
+  /// True after a successful backup, to show a confirmation.
   bool get justBackedUp => _justBackedUp;
 
   @override
@@ -22,12 +24,14 @@ class SettingsProvider extends RepoNotifier {
     backups = r[1] as List<BackupRecord>;
   }
 
+  /// Saves and updates the screen.
   Future<void> saveProfile(BusinessProfile p) async {
     await _repo.saveProfile(p);
     profile = p;
     notifyChanged();
   }
 
+  /// Runs a backup. The history is reloaded even when it fails, then the error is passed on.
   Future<void> backUpNow() async {
     _backingUp = true;
     _justBackedUp = false;

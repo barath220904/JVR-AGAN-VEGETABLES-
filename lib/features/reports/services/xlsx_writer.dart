@@ -7,6 +7,7 @@ class Percent {
   final double value;
 }
 
+/// One worksheet: its name, column widths and rows.
 class Sheet {
   const Sheet({required this.name, required this.widths, required this.rows});
 
@@ -21,12 +22,14 @@ class Sheet {
 abstract final class XlsxWriter {
   static const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
+  /// XML header and namespaces required by the file format.
   static const _head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   static const _main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   static const _rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   static const _pkg = 'http://schemas.openxmlformats.org/package/2006';
   static const _type = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
 
+  /// Makes text safe to put inside XML.
   static String _escape(String v) =>
       v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
@@ -37,6 +40,7 @@ abstract final class XlsxWriter {
         _ => '<c t="inlineStr"${heading ? ' s="1"' : ''}><is><t>${_escape('$v')}</t></is></c>',
       };
 
+  /// The XML of one worksheet.
   static String _sheet(Sheet s) {
     final cols = [
       for (var i = 0; i < s.widths.length; i++)
@@ -48,6 +52,7 @@ abstract final class XlsxWriter {
     return '$_head<worksheet xmlns="$_main"><cols>$cols</cols><sheetData>$rows</sheetData></worksheet>';
   }
 
+  /// Builds the whole .xlsx file in memory from the sheets.
   static Uint8List build(List<Sheet> sheets) {
     String each(String Function(int n, Sheet s) f) => [for (var i = 0; i < sheets.length; i++) f(i + 1, sheets[i])].join();
 
@@ -94,6 +99,7 @@ abstract final class XlsxWriter {
     return _zip(files);
   }
 
+  /// Lookup table for the CRC-32 checksum that zip requires.
   static final List<int> _crcTable = List.generate(256, (n) {
     var c = n;
     for (var k = 0; k < 8; k++) {
@@ -102,6 +108,7 @@ abstract final class XlsxWriter {
     return c;
   });
 
+  /// CRC-32 of the bytes.
   static int _crc(List<int> bytes) {
     var c = 0xFFFFFFFF;
     for (final b in bytes) {
@@ -110,9 +117,11 @@ abstract final class XlsxWriter {
     return c ^ 0xFFFFFFFF;
   }
 
+  /// Zip stores numbers low byte first.
   static List<int> _u16(int n) => [n & 255, (n >> 8) & 255];
   static List<int> _u32(int n) => [..._u16(n), ..._u16(n >> 16)];
 
+  /// Packs the files into a zip: each file, then the central directory, then the end record.
   static Uint8List _zip(List<(String, String)> files) {
     final body = BytesBuilder();
     final index = BytesBuilder();

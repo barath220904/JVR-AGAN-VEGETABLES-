@@ -20,18 +20,23 @@ Future<void> shareXlsx(String fileName, Uint8List bytes) async {
   ));
 }
 
+/// A file name and the sheets to put in it.
 typedef ReportFile = ({String name, List<Sheet> sheets});
 
 /// The sheets inside the "Day Excel" and "Month Excel" downloads.
 abstract final class ReportExport {
+  /// Pads to two digits for file names.
   static String _two(int n) => n.toString().padLeft(2, '0');
 
+  /// Column headings and widths of the Workers sheet.
   static const _workerHead = <Object>['Worker', 'Tasks given', 'Tasks done', 'Done %', 'Kg packed'];
   static const _workerWidths = [14, 14, 12, 10, 12];
 
+  /// One worker row, or the total row.
   static List<Object> _row(String label, int given, int done, double kg) =>
       [label, given, done, Percent(given == 0 ? 0 : done / given), kg];
 
+  /// The Workers sheet, ending with a total row.
   static Sheet _workers(List<WorkerStat> stats, {required int given, required int done, required double kg}) => Sheet(
         name: 'Workers',
         widths: _workerWidths,
@@ -42,6 +47,7 @@ abstract final class ReportExport {
         ],
       );
 
+  /// Today's file: every task, then the figures per worker.
   static ReportFile day(List<Worker> workers, List<Task> todayTasks, String? Function(String?) nameOf) {
     final d = AppClock.today();
     return (
@@ -69,6 +75,7 @@ abstract final class ReportExport {
     );
   }
 
+  /// This month's file: figures per worker, then day by day.
   static ReportFile month(List<WorkerStat> stats, List<DayTotal> days) {
     final d = AppClock.today();
     return (

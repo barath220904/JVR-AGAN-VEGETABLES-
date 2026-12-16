@@ -11,21 +11,26 @@ import '../app_exception.dart';
 class MockDatabase {
   MockDatabase({this.latency = const Duration(milliseconds: 350)});
 
+  /// Pretend network delay, set to zero in tests.
   final Duration latency;
 
   /// Developer switch: every call fails with [NetworkException].
   bool offline = false;
 
+  /// Fires after any change so providers reload.
   final _changes = StreamController<void>.broadcast();
   Stream<void> get changes => _changes.stream;
+  /// Announces a change.
   void notify() => _changes.add(null);
 
+  /// Wraps every mock call: waits, fails when offline, then does the work.
   Future<T> run<T>(T Function() body) async {
     if (latency > Duration.zero) await Future<void>.delayed(latency);
     if (offline) throw const NetworkException();
     return body();
   }
 
+  /// Sample owner password.
   static const defaultPassword = 'mandi1234';
 
   /// PIN of the demo workers and managers.
@@ -59,8 +64,10 @@ class MockDatabase {
     const Store(id: 's6', name: 'Priya Hotel', phone: '97100 85496'),
   ];
 
+  /// Sample orders, dated relative to today.
   late final List<Order> orders = _seedOrders();
 
+  /// Creates the sample orders. packDay counts days from today.
   List<Order> _seedOrders() {
     final today = AppClock.today();
     DateTime day(int offset) => DateTime(today.year, today.month, today.day + offset);
@@ -94,8 +101,10 @@ class MockDatabase {
   }
 
   int _nextOrder = 2485;
+  /// Next order number.
   String takeOrderNumber() => '${_nextOrder++}';
 
+  /// A time a number of days before today.
   DateTime _daysAgo(int days, [int hour = 0]) {
     final t = AppClock.today();
     return DateTime(t.year, t.month, t.day - days, hour);
@@ -124,6 +133,7 @@ class MockDatabase {
     WorkerTotal(workerId: 'w5', done: 27, given: 28, kg: 880),
   ];
 
+  /// Sample money entries.
   late final List<MoneyEntry> entries = [
     for (final (store, gave, amount, ago) in const [
       ('s1', true, 30000, 6),
@@ -138,6 +148,7 @@ class MockDatabase {
       MoneyEntry(storeId: store, gave: gave, amount: amount, at: _daysAgo(ago, 10)),
   ];
 
+  /// Sample expenses.
   late final List<Expense> expenses = [
     for (final (category, note, amount, ago, hour) in const [
       (ExpenseCategory.wages, 'Daily wages', 3200, 0, 10),
@@ -149,11 +160,13 @@ class MockDatabase {
       Expense(category: category, note: note, amount: amount, at: _daysAgo(ago, hour)),
   ];
 
+  /// Sample backup history.
   late final List<BackupRecord> backups = [
     BackupRecord(at: _daysAgo(0, 2), note: 'Automatic', outcome: BackupOutcome.success),
     BackupRecord(at: _daysAgo(1, 2), note: 'Automatic', outcome: BackupOutcome.success),
     BackupRecord(at: _daysAgo(2, 2), note: 'No internet. Retried at 6:10 AM', outcome: BackupOutcome.retried),
   ];
 
+  /// Closes the change stream.
   void dispose() => _changes.close();
 }

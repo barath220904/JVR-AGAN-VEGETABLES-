@@ -14,6 +14,7 @@ import '../../reports/services/report_service.dart';
 import '../../workers/providers/workforce_provider.dart';
 import '../widgets/home_widgets.dart';
 
+/// The manager's home: today's progress and the items that still need a worker.
 class ManagerHomeScreen extends StatefulWidget {
   const ManagerHomeScreen({super.key});
 
