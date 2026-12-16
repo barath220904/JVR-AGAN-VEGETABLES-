@@ -63,8 +63,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
 
   String get _reminder => switch (_day) {
         0 => 'This order is for today.',
-        1 => 'This order is for tomorrow. It shows in your reminders now.',
-        _ => 'You will be reminded on ${AppDates.dowDayMonth(_dateAt(_day - 1))}, the day before.',
+        1 => 'This order is for tomorrow. It is listed in Reminders.',
+        _ => 'It is listed in Reminders under Coming later.',
       };
 
   void _addRow() => setState(() => _lines.add(_Line()));

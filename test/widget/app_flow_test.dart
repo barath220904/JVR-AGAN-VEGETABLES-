@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:jvr_mandi_app/app.dart';
 import 'package:jvr_mandi_app/core/data/mock/mock_database.dart';
 import 'package:jvr_mandi_app/core/router/routes.dart';
+import 'package:jvr_mandi_app/features/orders/models/order.dart';
 import 'package:jvr_mandi_app/core/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,13 +20,13 @@ Future<void> settle(WidgetTester tester) async {
   }
 }
 
-Future<void> boot(WidgetTester tester, {Size size = const Size(412, 892)}) async {
+Future<void> boot(WidgetTester tester, {Size size = const Size(412, 892), MockDatabase? database}) async {
   tester.view.physicalSize = size * 2.625;
   tester.view.devicePixelRatio = 2.625;
   addTearDown(tester.view.reset);
   shared.clear();
   await tester.pumpWidget(JvrMandiApp(
-    database: MockDatabase(latency: Duration.zero),
+    database: database ?? MockDatabase(latency: Duration.zero),
     useGoogleFonts: false,
     shareFile: (String name, Uint8List bytes) async => shared.add(name),
   ));
@@ -100,6 +101,19 @@ void main() {
     await press(tester, find.widgetWithText(AppButton, 'Join'));
     expect(find.text('Vanakkam, Ravi'), findsOneWidget);
     expect(find.text('My Tasks'), findsOneWidget);
+  });
+
+  testWidgets('an overdue task stays in the worker notifications', (tester) async {
+    final db = MockDatabase(latency: Duration.zero);
+    final late = db.orders.firstWhere((o) => o.id == '2476'); // packed for yesterday
+    db.orders[db.orders.indexOf(late)] = late.withItems([
+      const OrderItem(id: '2476-0', vegetable: 'Carrot', kg: 50, workerId: 'w2', packed: false),
+    ]);
+    await boot(tester, database: db);
+    await login(tester, 'Worker');
+    await go(tester, Routes.workerNotifications);
+    expect(find.textContaining('Overdue: Carrot'), findsOneWidget);
+    expect(find.textContaining('Was due'), findsOneWidget);
   });
 
   testWidgets('owner saves a new order', (tester) async {

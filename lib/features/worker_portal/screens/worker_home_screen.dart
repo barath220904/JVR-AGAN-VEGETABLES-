@@ -33,7 +33,7 @@ class WorkerHomeScreen extends StatelessWidget {
         title: 'Vanakkam, ${user?.firstName ?? ''}',
         subtitle: '${AppDates.full(AppClock.now())} · Worker',
         bellLabel: 'Notifications',
-        showDot: todo.isNotEmpty,
+        showDot: mine.any((t) => t.order.daysAhead <= 0 && !t.item.packed),
         onBell: () => context.go(Routes.workerNotifications),
         left: HomeStat(value: '${today.length}', label: 'Tasks', sub: 'today', route: Routes.myTasks),
         right: HomeStat(value: '${todo.length}', label: 'Left', sub: '${Money.format(leftKg)} kg', route: Routes.myTasks),

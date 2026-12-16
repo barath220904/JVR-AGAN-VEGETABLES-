@@ -54,14 +54,14 @@ class Order {
 
   int get daysAhead => AppDates.daysFromToday(packDate);
 
-  /// A reminder goes out one day before the packing date.
+  /// The day the order is listed as due tomorrow on the Reminders screen.
   DateTime get reminderDate => DateTime(packDate.year, packDate.month, packDate.day - 1);
 
   /// `Ordered 9:10 AM`, or `For Wed, 9 Dec` for later days.
   String get whenText {
     if (daysAhead <= 0) return 'Ordered ${AppDates.time(placedAt)}';
     final base = 'For ${AppDates.dowDayMonth(packDate)}';
-    return daysAhead > 1 ? '$base · reminder ${AppDates.dowDayMonth(reminderDate)}' : base;
+    return base;
   }
 
   Order withItems(List<OrderItem> next) =>

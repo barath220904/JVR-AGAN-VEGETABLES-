@@ -11,7 +11,7 @@ import '../../orders/models/order.dart';
 import '../../orders/providers/orders_provider.dart';
 import '../../workers/providers/workforce_provider.dart';
 
-/// Reminders are worked out from the orders: one is sent a day before packing.
+/// Reminders are worked out from the orders and only shown here; nothing is sent to the phone.
 class RemindersScreen extends StatelessWidget {
   const RemindersScreen({super.key});
 
@@ -33,7 +33,7 @@ class RemindersScreen extends StatelessWidget {
               ),
               subtitle: today
                   ? 'Pack for ${AppDates.dowDayMonth(o.packDate)}'
-                  : 'You will be reminded on ${AppDates.dowDayMonth(o.reminderDate)}',
+                  : 'Moves to Tomorrow on ${AppDates.dowDayMonth(o.reminderDate)}',
               onTap: () => context.push(Routes.order(o.id)),
             ),
         ]);
@@ -50,13 +50,13 @@ class RemindersScreen extends StatelessWidget {
           builder: (context) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: gapped([
-              const SectionHeader('Today'),
+              const SectionHeader('Tomorrow'),
               if (tomorrow.isEmpty)
                 const AppCard(child: Text('Nothing to pack tomorrow.'))
               else
                 card(tomorrow, today: true),
               if (later.isNotEmpty) ...[const SectionHeader('Coming later'), card(later, today: false)],
-              const Text('A reminder is sent one day before the packing date.',
+              const Text('No message is sent to your phone. Check this screen for upcoming orders.',
                   textAlign: TextAlign.center, style: AppText.caption),
             ]),
           ),

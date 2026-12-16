@@ -36,14 +36,18 @@ class WorkerNotificationsScreen extends StatelessWidget {
           onTap: () => context.push(Routes.myTask(t.item.id)),
         );
 
+    // Unpacked tasks from today or earlier, the oldest first.
+    final due = mine.where((t) => t.order.daysAhead <= 0 && !t.item.packed).toList()
+      ..sort((a, b) => a.order.packDate.compareTo(b.order.packDate));
+
     final rows = [
-      for (final t in mine.where((t) => t.order.daysAhead == 0 && !t.item.packed))
+      for (final t in due)
         row(t,
             icon: AppIcons.bell,
             tone: IconTone.amber,
-            title: 'New task: ${t.item.shortText}',
+            title: '${t.order.daysAhead < 0 ? 'Overdue' : 'New task'}: ${t.item.shortText}',
             line: t.order.storeName,
-            note: AppDates.dayTime(t.order.placedAt),
+            note: t.order.daysAhead < 0 ? 'Was due ${AppDates.dowDayMonth(t.order.packDate)}' : AppDates.dayTime(t.order.placedAt),
             unread: true),
       for (final t in mine.where((t) => t.order.daysAhead > 0 && !t.item.packed))
         row(t,
@@ -51,7 +55,7 @@ class WorkerNotificationsScreen extends StatelessWidget {
             tone: IconTone.blue,
             title: 'Coming later: ${t.item.shortText}',
             line: '${t.order.storeName} · pack for ${AppDates.dowDayMonth(t.order.packDate)}',
-            note: t.order.daysAhead > 1 ? 'You will be reminded one day before' : 'Pack tomorrow'),
+            note: t.order.daysAhead > 1 ? 'Not due yet' : 'Pack tomorrow'),
       for (final t in mine.where((t) => t.order.daysAhead == 0 && t.item.packed))
         row(t,
             icon: AppIcons.check,
