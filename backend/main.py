@@ -16,30 +16,20 @@
 #~ from pydantic import BaseModel, Field, field_validator
 #~ from pwdlib import PasswordHash
 #~ from sqlalchemy.exc import IntegrityError
-#~ from sqlalchemy import event, text
-#~ from sqlalchemy import Boolean, Date, DateTime, Float, ForeignKey, Integer, String, create_engine, func, select
+#~ from sqlalchemy import text
+#~ from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, ForeignKey, Integer, String, create_engine, func, select
 #~ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 #~ 
 #~ # India has no daylight saving, so a fixed offset avoids needing the tz database (missing on Windows).
 #~ IST = timezone(timedelta(hours=5, minutes=30), "IST")
-#~ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./mandi.db")
+#~ DATABASE_URL = os.getenv("DATABASE_URL", "postgresql+psycopg://postgres:postgres@localhost:5432/jvr_mandi")
 #~ JWT_SECRET = os.getenv("JWT_SECRET")
 #~ if not JWT_SECRET:
 #~     raise RuntimeError("Set JWT_SECRET to a long random value before starting the API")
 #~ if len(JWT_SECRET) < 32 or JWT_SECRET.startswith("replace-with"):
 #~     raise RuntimeError("JWT_SECRET must be a private random value of at least 32 characters")
 #~ JWT_ALGORITHM = "HS256"
-#~ engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {})
-#~ 
-#~ 
-#~ if DATABASE_URL.startswith("sqlite"):
-#~     @event.listens_for(engine, "connect")
-#~     def sqlite_pragmas(connection, _record):
-#~         cursor = connection.cursor()
-#~         cursor.execute("PRAGMA foreign_keys=ON")   # SQLite ignores foreign keys unless asked
-#~         cursor.execute("PRAGMA journal_mode=WAL")  # readers do not block the writer
-#~         cursor.execute("PRAGMA busy_timeout=5000")
-#~         cursor.close()
+#~ engine = create_engine(DATABASE_URL, pool_pre_ping=True)  # reconnect if PostgreSQL restarted
 #~ 
 #~ 
 #~ SessionLocal = sessionmaker(engine, expire_on_commit=False)
@@ -122,7 +112,7 @@
 #~     id: Mapped[int] = mapped_column(primary_key=True)
 #~     store_id: Mapped[int] = mapped_column(ForeignKey("stores.id"), index=True)
 #~     gave: Mapped[bool] = mapped_column(Boolean)
-#~     amount: Mapped[int] = mapped_column(Integer)
+#~     amount: Mapped[int] = mapped_column(BigInteger)
 #~     note: Mapped[str] = mapped_column(String(500), default="")
 #~     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
 #~     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
@@ -132,7 +122,7 @@
 #~     __tablename__ = "expenses"
 #~     id: Mapped[int] = mapped_column(primary_key=True)
 #~     category: Mapped[str] = mapped_column(String(20))
-#~     amount: Mapped[int] = mapped_column(Integer)
+#~     amount: Mapped[int] = mapped_column(BigInteger)
 #~     note: Mapped[str] = mapped_column(String(500), default="")
 #~     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True)
 #~     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
@@ -762,7 +752,7 @@
 #~         path.write_text(json.dumps(backup_json(db), ensure_ascii=False, indent=2, default=str), encoding="utf-8")
 #~         record.outcome = "success"
 #~         record.file_name = filename
-#~         record.note = f"{record.note} · {path.stat().st_size} bytes"
+#~         record.note = f"{record.note[:470]} · {path.stat().st_size} bytes"  # column holds 500
 #~         db.commit()
 #~         db.refresh(record)
 #~         return backup_record_json(record)

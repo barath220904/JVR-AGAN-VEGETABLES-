@@ -5,6 +5,7 @@
 /backend/*.db-shm
 /backend/backups/
 /backend/.venv/
+.pytest_cache/
 
 # Miscellaneous
 *.class
